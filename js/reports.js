@@ -280,7 +280,7 @@
         '<details class="bank" style="margin-top:10px"><summary>أعمدة الكشف (' + cols.length + ')</summary><div class="classes-pick" style="margin-top:8px">' + res.fields.map(function (fd) {
           return '<label class="check"><input type="checkbox" data-repcol="' + fd.k + '" data-ro-ok' + (r.cols.indexOf(fd.k) > -1 ? ' checked' : '') + '>' + esc(fd.label) + '</label>';
         }).join('') + '</div></details>' +
-        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn primary" data-reppdf data-ro-ok>طباعة / PDF</button><button type="button" class="btn" data-repxlsx data-ro-ok>تصدير Excel</button></div></div>' +
+        '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn primary" data-reppdf data-ro-ok>طباعة / PDF</button>' + (arcAddCats().length ? '<button type="button" class="btn" data-arc-via="[data-reppdf]" title="يحفظ ورقة التقرير كما هي في الأرشيف">أرشفة</button>' : '') + '<button type="button" class="btn" data-repxlsx data-ro-ok>تصدير Excel</button></div></div>' +
       '<div class="stats"><div class="card stat"><span class="lbl">عدد الطلاب</span><span class="num">' + res.list.length + '</span><span class="sub">' + esc(repDesc(res).map(function (p) { return p[1]; }).join(' · ')) + '</span></div></div>' +
       (statsHtml ? vtabsHtml('rep', 'stats', [['stats', 'الإحصائية'], ['list', 'الكشف', res.list.length]]) : '') +
       (statsHtml && repTab === 'stats' ? '<div class="card"><h2>الإحصائية' + (s ? ' — ' + esc(s.g1.label) + (s.g2 ? ' × ' + esc(s.g2.label) : '') : '') + '</h2>' + statsHtml + '</div>' : '') +

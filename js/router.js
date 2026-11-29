@@ -32,6 +32,7 @@
     if (location.hash === '#/quranstatus' && (isAdmin() || isManager())) return renderQuranStatus();
     if (location.hash === '#/gradecfg' && isAdmin()) return renderGradeCfg();
     if (location.hash === '#/signatures') return renderSignatures();
+    if (/^#\/archive/.test(location.hash) && arcNavOk()) return renderArchive();
 
     var h = location.hash;
     var r = h.match(/^#\/r\/(.+)$/);

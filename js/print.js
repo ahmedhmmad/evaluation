@@ -1136,6 +1136,7 @@
     else if (pendingSign) buildSignSheet(pendingSign);
     else if (pendingStList) buildStaffListSheet(pendingStList);
     else if (pendingCm) buildCommitteeSheet(pendingCm);
+    else if (pendingArc) buildArcMinutesSheet(pendingArc);
     else if (pendingOr) buildOrderSheet(pendingOr);
     else if (pendingCl) buildClaimSheet(pendingCl);
     else if (pendingTg) buildMyStudentsSheet();
@@ -1187,6 +1188,7 @@
     pendingSign = null;
     pendingStList = null;
     pendingCm = null;
+    pendingArc = null;
     pendingCu = false;
     pendingOr = null;
     pendingCl = null;
@@ -1607,7 +1609,7 @@
     await reportFontsReady(document);
     // العلامة المائية في كل التقارير (ومنها كشف الرواتب والسليبات) هي الشعار الباهت نفسه، لا الشعار الرمادي الأغمق
     var faded = await fadedLogo(false);
-    if (!buildCurrentSheet()) return window.print();
+    if (!buildCurrentSheet()) { if (arcNoSheet()) return; return window.print(); }
     if (!(await sigStep())) { sheet.innerHTML = ''; return; }
     // تذييل كل ورقة مطبوعة: عنوان الأكاديمية ووسائل الاتصال وصفحة فيسبوك (أوراق العمل لها تذييلها المصوَّر)
     if (!sheet.classList.contains('paper') && !sheet.querySelector('.doc-foot')) {
@@ -1653,6 +1655,7 @@
     else if (printed.getAttribute('data-pages')) fitPages(printed);
     else if (printed.classList.contains('att-regs')) fitRegisterPages(printed); // بخطوط الإطار نفسها
     else if (printed.classList.contains('tt-pages')) fitTtPages(printed);
+    if (arcTakeCapture(doc, frame)) return; // وضع الأرشفة: تُحفظ الورقة في الأرشيف بدل الطباعة
     frame.contentWindow.focus();
     frame.contentWindow.print();
     printLandscape = false; // طباعة الصفحة العادية بعدها تعود عمودية

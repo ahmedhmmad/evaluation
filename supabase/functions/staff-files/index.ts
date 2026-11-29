@@ -71,6 +71,23 @@ Deno.serve(async (req) => {
     return json({ error: "unknown action" }, 400);
   }
 
+  // Archive documents (supabase/archive.sql): the page inserts the archive_docs row first (row-level security decides who may
+  // add to the category), then asks here for an upload link while the file is not yet marked uploaded (file_ok), so an archived
+  // file can never be replaced. Whoever may see the row may open its file. Archived files are never deleted from R2.
+  if (body?.action === "archive_upload" || body?.action === "archive_open") {
+    const { data: doc } = await db.from("archive_docs").select("id, file_key, file_name, mime, file_ok, created_by")
+      .eq("id", String(body.doc_id ?? "")).maybeSingle();
+    if (!doc || !doc.file_key || !doc.file_key.startsWith(`archive/${doc.id}/`)) return json({ error: "not found" }, 404);
+    if (body.action === "archive_upload") {
+      if (doc.created_by !== u.user.id || doc.file_ok) return json({ error: "forbidden" }, 403);
+      const size = Number(body.size);
+      if (!(size > 0) || size > MAX_SIZE) return json({ error: "الملف فارغ أو أكبر من 50 ميجابايت" }, 400);
+      return json({ url: await presign("PUT", doc.file_key) });
+    }
+    const disp = `${body.download ? "attachment" : "inline"}; filename*=UTF-8''${encodeURIComponent(doc.file_name || "file")}`;
+    return json({ url: await presign("GET", doc.file_key, { "response-content-disposition": disp, ...(doc.mime ? { "response-content-type": doc.mime } : {}) }) });
+  }
+
   if (body?.action === "upload") {
     const name = String(body.name ?? "").trim().slice(0, 200), size = Number(body.size);
     if (!name || !(size > 0) || size > MAX_SIZE) return json({ error: "الملف فارغ أو أكبر من 50 ميجابايت" }, 400);

@@ -450,6 +450,7 @@
       var reg = await Promise.all([sb.from('settings').select('*').eq('id', 1).maybeSingle(), loadStudents(), loadTransport()]);
       S.settings = reg[0].data || null;
     }
+    await arcPrefetch(); // تصنيفات الأرشيف: تظهر الشاشة في القائمة لمن له تصنيف يراه
     S.ready = true;
     S.syncedAt = new Date();
     render();
@@ -745,6 +746,8 @@
     signatures: 'M3 17c3-4 5-4 6 0s3 2 5-2M3 21h18M15 4l5 5-8 8H7v-5z',
     // دوامي وراتبي: ساعة
     papers: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+    // الأرشيف: صندوق حفظ
+    archive: 'M3 4h18v5H3zM5 9v11h14V9M9 13h6',
     mine: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2',
     home: 'M3 11l9-8 9 8M5 10v10h14V10',
     teachers: 'M12 3l2.7 5.6 6.3.9-4.5 4.3 1 6.2L12 17l-5.5 3 1-6.2L3 9.5l6.3-.9z',
@@ -819,6 +822,7 @@
     else if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
     else if (isAdmin() || isManager()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/grades', 'grades', 'الدرجات'], ['#/toppers', 'toppers', 'الأوائل'], ['#/gradestatus', 'gradestatus', 'متابعة الرصد'], ['#/quranstatus', 'quranstatus', 'معلمو القرآن']); });
     if (isAdmin()) groups.forEach(function (g) { if (g.title === 'الإدارة') g.items.push(['#/gradecfg', 'gradecfg', 'إعداد الدرجات']); });
+    if (arcNavOk()) groups.push({ title: 'الوثائق', items: [['#/archive', 'archive', 'الأرشيف']] });
     if (!isTeacherRole() && (isStaff() || isRegistrar() || S.myStaff)) groups.push({ title: 'التوقيعات', items: [['#/signatures', 'signatures', 'التوقيع الإلكتروني']] });
     return navArrange(groups);
   }
@@ -879,6 +883,7 @@
     if (h === '#/quranstatus' && (isAdmin() || isManager())) return 'quranstatus';
     if (h === '#/gradecfg' && isAdmin()) return 'gradecfg';
     if (h === '#/signatures') return 'signatures';
+    if (/^#\/archive/.test(h) && arcNavOk()) return 'archive';
     if (h === '#/messages' && canRecordAtt()) return 'messages';
     if (h === '#/exits' && canAttView()) return 'exits';
     if (h === '#/exams' && (canAttView() || isMemorizer())) return 'exams';
