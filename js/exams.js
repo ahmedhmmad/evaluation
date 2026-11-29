@@ -1,9 +1,9 @@
 'use strict';
   /* ---------- الاختبارات ----------
-     شاشة مستقلة تصلح لأي اختبار (دورة القراءة العربية وغيرها): لكل اختبار عنوان وتاريخ ومادة، ويُختار له طلاب من أي صف،
+     اختبارات منفصلة عن الاختبارات المنهجية للمواد الدراسية (دورة، مسابقة، تحديد مستوى…): لكل اختبار عنوان وتاريخ ومادة، ويُختار له طلاب من أي صف،
      ويُطبع كشفه: م، الطالب، الصف، تاريخ الميلاد، المدرس (من جدول الحصص: معلم المادة في صف الطالب)، الدرجة،
-     ثم توقيعات أعضاء اللجنة ومدير الأكاديمية. بعد التشكيل تُدخل الدرجة لكل طالب وتُحفظ (supabase/student_exams.sql). يراها من يرى الحضور */
-  var RX_DEFAULT = 'اختبار دورة القراءة العربية';
+     ثم توقيعات أعضاء اللجنة (والمشرف التربوي إن اختير) ومدير الأكاديمية. بعد التشكيل تُدخل الدرجة لكل طالب وتُحفظ (supabase/student_exams.sql). يراها من يرى الحضور */
+  var RX_DEFAULT = 'اختبار';
   function rxHead(t) { return 'كشف ' + t + ' - مركز الركيزة الثالثة'; }
   function rxTeachHead(t) { return /دورة/.test(t || '') ? 'مدرس الدورة' : 'مدرس المادة'; }
   var pendingRx = null;
@@ -43,19 +43,18 @@
   function rxD() {
     var c = rxState(), E = rxCur();
     if (!c.draft && E) {
-      c.draft = { title: E.title || RX_DEFAULT, bands: (E.bands && E.bands.length ? E.bands : RX_BANDS).map(function (b) { return { from: b.from, to: b.to, label: b.label }; }), places: {}, exam_date: String(E.exam_date).slice(0, 10), subject: E.subject || '', committee: (E.committee || []).join('\n'), sel: {}, tsel: {}, grades: Object.assign({}, E.grades || {}), ratings: Object.assign({}, E.ratings || {}) };
+      c.draft = { sup: !!E.with_supervisor, title: E.title || RX_DEFAULT, bands: (E.bands && E.bands.length ? E.bands : RX_BANDS).map(function (b) { return { from: b.from, to: b.to, label: b.label }; }), places: {}, exam_date: String(E.exam_date).slice(0, 10), subject: E.subject || '', committee: (E.committee || []).join('\n'), sel: {}, tsel: {}, grades: Object.assign({}, E.grades || {}), ratings: Object.assign({}, E.ratings || {}) };
       (E.student_ids || []).forEach(function (id) { c.draft.sel[id] = true; });
       (E.teacher_ids || []).forEach(function (id) { c.draft.tsel[id] = true; });
     }
     return c.draft;
   }
-  // مواد جدول الحصص؛ الافتراضية أول مادة فيها «قراءة»
+  // مواد جدول الحصص (لاختيار مادة الاختبار)
   function rxSubjects() {
     var m = {};
     ttLive().forEach(function (s) { var n = ttFixSubject(s.subject); if (n) m[n] = 1; });
     return Object.keys(m).sort(function (a, b) { return a.localeCompare(b, 'ar'); });
   }
-  function rxDefaultSubject() { var l = rxSubjects(); return l.filter(function (n) { return /قراء/.test(n); })[0] || l.filter(function (n) { return /عرب/.test(n); })[0] || ''; }
   // مدرس الدورة: معلم المادة في صف الطالب من جدول الحصص (الأول والأخير من اسمه)
   function rxTeacher(x, subject) {
     if (!subject) return '';
@@ -117,7 +116,7 @@
     var back = '';
     var E = rxCur();
     if (!E) {
-      return back + '<div class="card"><h2 style="margin-top:0">اختبارات دورة القراءة العربية</h2><p class="hint" style="margin:0">اختر الطلاب من أي صف وشكّل الاختبار، ثم اطبع الكشف (الطالب، الصف، تاريخ الميلاد، مدرس الدورة، الدرجة) بتوقيعات اللجنة والمدير، وأدخل الدرجات بعد الاختبار.</p>' +
+      return back + '<div class="card"><h2 style="margin-top:0">الاختبارات</h2><p class="hint" style="margin:0">اختبارات منفصلة عن الاختبارات المنهجية للمواد الدراسية (دورة، مسابقة، تحديد مستوى…). لكل اختبار عنوانه؛ اختر الطلاب من أي صف وشكّل الاختبار، ثم اطبع الكشف (الطالب، الصف، تاريخ الميلاد، المدرس، الدرجة، التقدير) بتوقيعات اللجنة والمدير (والمشرف التربوي عند الحاجة)، وأدخل الدرجات بعد الاختبار.</p>' +
         (edit ? '<div class="toolbar" style="margin-top:10px"><button type="button" class="btn primary" data-rxnew>اختبار جديد</button></div>' : '') +
         (c.list.length ? '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>الاختبار</th><th>التاريخ</th><th>الطلاب</th><th>الدرجات المدخلة</th><th></th></tr></thead><tbody>' +
           c.list.map(function (x) {
@@ -139,7 +138,8 @@
       '<div style="margin-top:10px"><label class="field" for="rx-title">عنوان الاختبار</label><input type="text" id="rx-title" value="' + esc(d.title) + '"' + dis + '></div>' +
       '<div class="grid2" style="margin-top:10px"><div><label class="field" for="rx-date">تاريخ الاختبار</label><input type="date" id="rx-date" value="' + esc(d.exam_date) + '"' + dis + '></div>' +
         '<div><label class="field" for="rx-subj">مادة الاختبار في جدول الحصص (منها يُعرف مدرس كل طالب)</label><select id="rx-subj"' + dis + '>' + opt('', '— بلا مدرس —', d.subject) + subjects.map(function (n) { return opt(n, n, d.subject); }).join('') + '</select></div></div>' +
-      '<div style="margin-top:10px"><label class="field" for="rx-com">أعضاء لجنة الاختبار (اسم في كل سطر)</label><textarea id="rx-com" rows="3" placeholder="يُترك فارغًا لتبقى خانات التوقيع بلا أسماء"' + dis + '>' + esc(d.committee) + '</textarea></div>' + rxBandsHtml(d, dis) + rxTeachersHtml(d, dis) + '</div>' +
+      '<div style="margin-top:10px"><label class="field" for="rx-com">أعضاء لجنة الاختبار (اسم في كل سطر)</label><textarea id="rx-com" rows="3" placeholder="يُترك فارغًا لتبقى خانات التوقيع بلا أسماء"' + dis + '>' + esc(d.committee) + '</textarea></div>' +
+      '<label class="check" style="margin-top:8px"><input type="checkbox" id="rx-sup"' + (d.sup ? ' checked' : '') + dis + '> مع توقيع المشرف التربوي' + (supervisorName() ? ' (' + esc(supervisorName()) + ')' : ' (لم يُكتب اسمه في الإعدادات؛ تبقى الخانة للاسم)') + '</label>' + rxBandsHtml(d, dis) + rxTeachersHtml(d, dis) + '</div>' +
       '<div class="card"><h2 style="margin-top:0">اختيار الطلاب (' + picked.length + ' مختارًا)</h2><div class="toolbar" style="align-items:center;margin:0">' +
         '<input type="search" id="rx-q" placeholder="ابحث بالاسم" style="flex:1;min-width:200px" value="' + esc(c.q) + '">' +
         '<select id="rx-cls" style="width:auto">' + opt('', 'كل الصفوف', c.cls) + attClasses().map(function (n) { return opt(n, n, c.cls); }).join('') + '</select>' +
@@ -153,20 +153,21 @@
 
   // كشف الاختبار: بما في الشاشة الآن (حتى ما لم يُحفظ بعد)
   // التوقيعات في مستوى واحد: أعضاء اللجنة كلٌّ بمسماه وفوقهم «أعضاء اللجنة»، ثم مدير الأكاديمية
-  function rxSigns(names) {
+  function rxSigns(names, sup) {
     var inner = function (list) { return reportSigns(list, true).replace(/^<div class="rs">/, '').replace(/<\/div>$/, ''); };
     var list = (names.length ? names : ['', '', '']).map(function (nm) { return ['عضو اللجنة', nm]; });
     var n = list.length;
     // شبكة: الصف الأول عنوان «أعضاء اللجنة» فوق الأعضاء فقط، والصف الثاني الخانات كلها في مستوى واحد (الأعضاء ثم المدير)
     var boxes = inner(list).replace(/<div>/g, '<div style="grid-row:2">');
-    var boss = inner([[principalTitle(), principalName()]]).replace('<div>', '<div style="grid-row:2;grid-column:' + (n + 1) + '">');
-    return '<div class="rs" style="display:grid;grid-template-columns:repeat(' + (n + 1) + ',1fr);align-items:stretch">' +
+    var heads = (sup ? [['المشرف التربوي', supervisorName()]] : []).concat([[principalTitle(), principalName()]]);
+    var boss = inner(heads).replace(/<div>/g, '<div style="grid-row:2">');
+    return '<div class="rs" style="display:grid;grid-template-columns:repeat(' + (n + heads.length) + ',1fr);align-items:stretch">' +
       '<div style="grid-row:1;grid-column:1 / span ' + n + ';border:0;padding:0;text-align:center;font-weight:700;font-family:var(--font-head);color:var(--navy);font-size:1.2em">أعضاء اللجنة</div>' + boxes + boss + '</div>';
   }
   // مصدر الكشف: ما في الشاشة الآن (المدير) أو اختبار المعلم المكلَّف به؛ الكشف نفسه في الحالتين
   function rxSrc() {
     var d = rxD();
-    return { title: d.title, date: d.exam_date, bands: d.bands, grades: d.grades, ratings: d.ratings, names: rxNames(d), rows: rxPicked(),
+    return { sup: !!d.sup, title: d.title, date: d.exam_date, bands: d.bands, grades: d.grades, ratings: d.ratings, names: rxNames(d), rows: rxPicked(),
       teacher: function (x) { return rxTeacher(x, d.subject); }, place: function (x) { return rxPlace(x, d); } };
   }
   function buildRxSheet(src) {
@@ -182,7 +183,7 @@
         return '<tr><td class="c">' + (i + 1) + '</td><td><b>' + esc(x.full_name) + '</b></td><td class="c">' + esc(src.place(x)) + '</td><td class="c">' + esc(x.class_name || '') + '</td><td class="c">' + dmy(x.birth_date) + '</td><td class="c">' + esc(src.teacher(x)) + '</td><td class="c">' + (g == null ? '' : esc(g)) + '</td><td class="c" style="white-space:nowrap">' + esc(rxRateShown(d.bands, g, (src.ratings || {})[x.id])) + '</td></tr>';
       }).join('') : '<tr><td colspan="' + n + '" class="c">لم يُختر طلاب.</td></tr>') + '</tbody>' +
       '<tfoot><tr><td class="pg-space" colspan="' + n + '"></td></tr></tfoot></table>' +
-      rxSigns(names);
+      rxSigns(names, src.sup);
   }
 
   document.addEventListener('click', async function (e) {
@@ -193,7 +194,7 @@
     if (e.target.closest('[data-rxprint]')) { if (!E) return; pendingRx = rxSrc(); return printNow(); }
     if (!rxCanEdit()) return;
     if (e.target.closest('[data-rxnew]')) {
-      var r = await sb.from('student_exams').insert({ title: RX_DEFAULT, exam_date: todayISO(), subject: rxDefaultSubject(), created_by: (S.profile && S.profile.full_name) || displayName(S.email) }).select().single();
+      var r = await sb.from('student_exams').insert({ title: RX_DEFAULT, exam_date: todayISO(), subject: '', created_by: (S.profile && S.profile.full_name) || displayName(S.email) }).select().single();
       if (r.error) return fail(r.error);
       c.list.unshift(r.data); c.open = r.data.id; c.draft = null; c.dirty = false;
       return render();
@@ -222,6 +223,8 @@
       var ratings = {}; all.forEach(function (id) { if (d.ratings[id]) ratings[id] = d.ratings[id]; });
       var patch = { bands: bands, title: (d.title || '').trim() || RX_DEFAULT, exam_date: d.exam_date || todayISO(), subject: d.subject, committee: rxNames(d), student_ids: all, grades: grades, updated_at: new Date().toISOString() };
       if ('ratings' in E) patch.ratings = ratings;
+      if ('with_supervisor' in E) patch.with_supervisor = !!d.sup;
+      else if (d.sup) toast('خيار توقيع المشرف يُطبع الآن ولا يُحفظ حتى يُشغَّل supabase/student_exams.sql من جديد', true);
       if ('teacher_ids' in E) patch.teacher_ids = Object.keys(d.tsel).filter(function (id) { return d.tsel[id]; });
       var w = await sb.from('student_exams').update(patch).eq('id', E.id);
       if (w.error) return fail(w.error);
@@ -246,6 +249,7 @@
     if ((id = el.getAttribute('data-rxpick'))) { if (el.checked) d.sel[id] = true; else delete d.sel[id]; c.dirty = true; return render(); }
     if ((id = el.getAttribute('data-rxtpick'))) { if (el.checked) d.tsel[id] = true; else delete d.tsel[id]; return rxMarkDirty(); }
     if (el.id === 'rx-date') { d.exam_date = el.value; c.dirty = true; return render(); }
+    if (el.id === 'rx-sup') { d.sup = el.checked; c.dirty = true; return render(); }
     if (el.id === 'rx-subj') { d.subject = el.value; c.dirty = true; return render(); }
   });
   document.addEventListener('input', function (e) {
@@ -289,7 +293,7 @@
   function txBands(E) { return E.bands && E.bands.length ? E.bands : RX_BANDS; }
   function txSrc(E) {
     var g = {}; txRows(E).forEach(function (x) { var v = txGrade(E, x.id); if (String(v).trim() !== '') g[x.id] = v; });
-    return { title: E.title, date: String(E.exam_date).slice(0, 10), bands: txBands(E), grades: g, ratings: (function () { var r = {}; txRows(E).forEach(function (x) { var v = txRating(E, x.id); if (v) r[x.id] = v; }); return r; })(), names: E.committee || [], rows: txRows(E),
+    return { sup: !!E.with_supervisor, title: E.title, date: String(E.exam_date).slice(0, 10), bands: txBands(E), grades: g, ratings: (function () { var r = {}; txRows(E).forEach(function (x) { var v = txRating(E, x.id); if (v) r[x.id] = v; }); return r; })(), names: E.committee || [], rows: txRows(E),
       teacher: function (x) { return (x.teacher || '').split('، ').filter(Boolean).map(ttShortName).join('، ') || (E.teachers || []).map(ttShortName).join('، '); },
       place: function (x) { return x.birth_place || ''; } };
   }

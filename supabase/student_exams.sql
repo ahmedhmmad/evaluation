@@ -1,10 +1,10 @@
--- الاختبارات (شاشة «الاختبارات»): اختبار له عنوان (مثل «اختبار دورة القراءة العربية») وتاريخ، وطلاب مختارون من أي صف،
+-- الاختبارات (شاشة «الاختبارات»): اختبار له عنوان (مثل «اختبار دورة القراءة العربية»؛ منفصلة عن الاختبارات المنهجية للمواد) وتاريخ، وطلاب مختارون من أي صف،
 -- وأعضاء لجنة، ودرجة لكل طالب. يعدّلها المدير العام والمسجِّل، ويراها المدير والمشرف.
 -- شغّل هذا الملف مرة في محرر SQL في Supabase. لا يغيّر أي بيانات موجودة.
 
 create table if not exists public.student_exams (
   id uuid primary key default gen_random_uuid(),
-  title text not null default 'اختبار دورة القراءة العربية',
+  title text not null default 'اختبار',
   exam_date date not null default current_date,
   subject text not null default '',              -- مادة الاختبار في جدول الحصص (منها يُعرف مدرس كل طالب)
   committee text[] not null default '{}',        -- أسماء أعضاء لجنة الاختبار
@@ -29,3 +29,7 @@ create policy student_exams_read on public.student_exams
 
 -- شرائح التقدير لكل اختبار (يضاف العمود للجدول المنشأ سابقًا؛ آمن لإعادة التشغيل)
 alter table public.student_exams add column if not exists bands jsonb not null default '[]'::jsonb;
+
+-- توقيع المشرف التربوي في كشف الاختبار (اختياري لكل اختبار)
+alter table public.student_exams add column if not exists with_supervisor boolean not null default false;
+alter table public.student_exams alter column title set default 'اختبار';
