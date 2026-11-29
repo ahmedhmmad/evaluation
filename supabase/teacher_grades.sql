@@ -59,11 +59,12 @@ alter table public.grades enable row level security;
 revoke all on public.grades from anon;
 grant select, insert, update, delete on public.grades to authenticated;
 
--- المعلم: طلاب شعبه في مواده هو
+-- المعلم: طلاب شعبه في مواده هو. المحفّظ (فئته «محفظون») لا يرصد درجات المواد ولا مادة القرآن: يرصد الاختبارات المكلَّف بها فقط (exam_memorizers.sql)
 create or replace function public.grade_mine(p_student uuid, p_subject text) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (select 1 from students x join timetable_sessions s on s.class_name = x.class_name
     where x.id = p_student and s.subject = p_subject and s.status <> 'removed' and s.teacher_id = public.my_teacher_id())
+    and not exists (select 1 from teachers t where t.id = public.my_teacher_id() and (to_jsonb(t) ->> 'category') = 'محفظون')
 $$;
 grant execute on function public.grade_mine(uuid, text) to authenticated;
 

@@ -29,11 +29,23 @@
     return '<option value="">' + (auto ? 'تلقائي: ' + esc(auto) : '—') + '</option>' + labels.map(function (l) { return '<option' + (l === manual ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');
   }
   function rxState() { return S.rx || (S.rx = { list: [], loaded: false, loading: false, missing: false, open: '', draft: null, dirty: false, cls: '', q: '', show: '' }); }
-  function rxCanEdit() { return isAdmin() || isRegistrar(); }
+  // المحفّظ (فئته «محفظون»): يشكّل اختباراته ويعدّلها، ولا يرصد درجات المواد (supabase/exam_memorizers.sql)
+  function rxMyTid() { return (S.profile && S.profile.teacher_id) || (S.myStaff && S.myStaff.id) || ''; }
+  function isMemorizer() { if (!isTeacherRole()) return false; var t = rxMyTid() && find(rxMyTid()); return !!t && t.category === 'محفظون'; }
+  // بلا اختبار: هل يُنشئ اختبارًا؛ ومع اختبار: هل يعدّله (المحفّظ ما أنشأه هو فقط)
+  function rxCanEdit(E) { return isAdmin() || isRegistrar() || (isMemorizer() && (!E || E.owner_id === rxMyTid())); }
+  // للمحفّظ: طلاب المدرسة وأسماء العاملين في التدريس (لا تُجلب للمعلم عادة)
+  var RXM = { staff: [] };
+  function rxStaffName(id) { var t = find(id) || RXM.staff.filter(function (x) { return x.id === id; })[0]; return t ? ttName(t) : ''; }
   async function rxLoad() {
     var c = rxState();
     if (c.loading) return;
     c.loading = true;
+    if (isMemorizer()) {
+      var ms = await Promise.all([sb.rpc('exam_students'), sb.rpc('exam_staff')]);
+      if (ms[0].error) { c.loading = false; c.loaded = true; c.missing = true; return render(); }
+      S.students = ms[0].data || []; RXM.staff = ms[1].data || [];
+    }
     var rows = await fetchAll(function () { return sb.from('student_exams').select('*').order('exam_date', { ascending: false }).order('created_at', { ascending: false }); });
     c.loading = false; c.loaded = true; c.missing = !rows; c.list = rows || [];
     render();
@@ -62,8 +74,8 @@
     ttLive().forEach(function (s) {
       if (s.class_name !== x.class_name || !s.teacher_id || ttFixSubject(s.subject) !== subject || seen[s.teacher_id]) return;
       seen[s.teacher_id] = 1;
-      var t = find(s.teacher_id);
-      if (t) names.push(ttName(t));
+      var nm = rxStaffName(s.teacher_id);
+      if (nm) names.push(nm);
     });
     return names.join('، ');
   }
@@ -84,9 +96,10 @@
   }
   // المعلمون المكلّفون برصد درجات هذا الاختبار: يرونه في صفحتهم «رصد الاختبارات» (supabase/exam_teachers.sql)
   function rxTeachersHtml(d, dis) {
-    var list = (S.teachers || []).filter(function (t) { return !t.not_staff; });
+    // المحفّظ يختار المصححين من المحفّظين
+    var list = isMemorizer() ? RXM.staff.filter(function (t) { return t.category === 'محفظون'; }) : (S.teachers || []).filter(function (t) { return !t.not_staff; });
     if (!rxCur() || !('teacher_ids' in rxCur())) return '<p class="hint" style="margin-top:10px">لتكليف معلمين برصد الدرجات شغّل الملف <code dir="ltr">supabase/exam_teachers.sql</code> ثم حدّث الصفحة.</p>';
-    return '<div style="margin-top:10px"><label class="field">المعلمون المكلّفون برصد الدرجات (يرون هذا الاختبار وطلابه في صفحتهم ويرصدون درجاته فقط)</label>' +
+    return '<div style="margin-top:10px"><label class="field">' + (isMemorizer() ? 'المصححون' : 'المعلمون المكلّفون برصد الدرجات') + ' (يرون هذا الاختبار وطلابه في صفحتهم ويرصدون درجاته فقط)</label>' +
       (list.length ? '<div class="table-wrap" style="max-height:220px;overflow:auto;padding:6px 10px">' + list.map(function (t) {
         return '<label style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-rxtpick="' + t.id + '"' + (d.tsel[t.id] ? ' checked' : '') + dis + '><span>' + esc(ttName(t)) + (t.user_id ? '' : ' <small class="hint">(بلا حساب دخول)</small>') + '</span></label>';
       }).join('') + '</div>' : '<div class="empty">لا معلمين مسجلون.</div>') + '</div>';
@@ -112,6 +125,7 @@
   function rxScreen() {
     var c = rxState(), edit = rxCanEdit();
     if (!c.loaded) { rxLoad(); return '<div class="card empty">جارٍ التحميل…</div>'; }
+    if (c.missing && isMemorizer()) return '<div class="card empty">تشكيل الاختبارات للمحفّظين يحتاج تشغيل الملف <code dir="ltr">supabase/exam_memorizers.sql</code> في محرر SQL من الإدارة.</div>';
     if (c.missing) return '<div class="card empty">الاختبارات تحتاج جدولًا جديدًا.<br>شغّل الملف <code dir="ltr">supabase/student_exams.sql</code> في محرر SQL، ثم حدّث الصفحة.</div>';
     var back = '';
     var E = rxCur();
@@ -121,15 +135,16 @@
         (c.list.length ? '<div class="table-wrap" style="margin-top:10px"><table class="grid"><thead><tr><th>الاختبار</th><th>التاريخ</th><th>الطلاب</th><th>الدرجات المدخلة</th><th></th></tr></thead><tbody>' +
           c.list.map(function (x) {
             return '<tr><td><b>' + esc(x.title || RX_DEFAULT) + '</b></td><td>' + dmy(x.exam_date) + '</td><td>' + (x.student_ids || []).length + '</td><td>' + Object.keys(x.grades || {}).filter(function (k) { return String(x.grades[k]).trim() !== ''; }).length + '</td>' +
-              '<td style="white-space:nowrap"><button type="button" class="btn primary" data-rxopen="' + x.id + '">فتح</button>' + (edit ? ' <button type="button" class="btn danger" data-rxdel="' + x.id + '">حذف</button>' : '') + '</td></tr>';
+              '<td style="white-space:nowrap"><button type="button" class="btn primary" data-rxopen="' + x.id + '">فتح</button>' + (rxCanEdit(x) ? ' <button type="button" class="btn danger" data-rxdel="' + x.id + '">حذف</button>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<div class="empty">لا توجد اختبارات بعد.</div>') + '</div>';
     }
+    edit = rxCanEdit(E);
     var d = rxD(), subjects = rxSubjects(), picked = rxPicked(), shown = rxShown();
     var opt = function (v, t, cur) { return '<option value="' + esc(v) + '"' + (v === cur ? ' selected' : '') + '>' + esc(t) + '</option>'; };
     var dis = edit ? '' : ' disabled';
     var formed = picked.length ? '<div class="card"><h2 style="margin-top:0">الاختبار المُشكَّل (' + picked.length + ' طالبًا)</h2><div class="table-wrap"><table class="grid"><thead><tr><th>م</th><th>اسم الطالب</th><th>مكان الميلاد</th><th>الصف</th><th>تاريخ الميلاد</th><th>' + rxTeachHead(d.title) + '</th><th style="width:7em">الدرجة</th><th>التقدير</th></tr></thead><tbody>' +
       picked.map(function (x, i) {
-        return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(x.full_name) + '</b></td><td><input type="text" data-rxplace="' + x.id + '" value="' + esc(rxPlace(x, d)) + '" aria-label="مكان ميلاد ' + esc(x.full_name) + '"' + dis + ' style="width:9em"></td><td>' + esc(x.class_name || '—') + '</td><td>' + dmy(x.birth_date) + '</td><td>' + esc(rxTeacher(x, d.subject) || '—') + '</td>' +
+        return '<tr><td>' + (i + 1) + '</td><td><b>' + esc(x.full_name) + '</b></td><td><input type="text" data-rxplace="' + x.id + '" value="' + esc(rxPlace(x, d)) + '" aria-label="مكان ميلاد ' + esc(x.full_name) + '"' + (isMemorizer() ? ' disabled' : dis) + ' style="width:9em"></td><td>' + esc(x.class_name || '—') + '</td><td>' + dmy(x.birth_date) + '</td><td>' + esc(rxTeacher(x, d.subject) || '—') + '</td>' +
           '<td><input type="text" inputmode="decimal" data-rxgrade="' + x.id + '" value="' + esc(d.grades[x.id] == null ? '' : d.grades[x.id]) + '" aria-label="درجة ' + esc(x.full_name) + '"' + dis + ' style="width:6em"></td><td class="rx-rate" style="white-space:nowrap"><select data-rxrating="' + x.id + '" data-rxrate="' + x.id + '" aria-label="تقدير ' + esc(x.full_name) + '"' + dis + ' style="width:auto">' + rxRateOptions(d.bands, d.grades[x.id], d.ratings[x.id]) + '</select></td></tr>';
       }).join('') + '</tbody></table></div></div>' : '';
     return back + '<div class="card"><div class="toolbar" style="align-items:center;margin:0"><h2 style="margin:0;flex:1">' + esc(d.title) + ' — ' + dmy(d.exam_date) + '</h2>' +
@@ -194,19 +209,21 @@
     if (e.target.closest('[data-rxprint]')) { if (!E) return; pendingRx = rxSrc(); return printNow(); }
     if (!rxCanEdit()) return;
     if (e.target.closest('[data-rxnew]')) {
-      var r = await sb.from('student_exams').insert({ title: RX_DEFAULT, exam_date: todayISO(), subject: '', created_by: (S.profile && S.profile.full_name) || displayName(S.email) }).select().single();
+      var row = { title: RX_DEFAULT, exam_date: todayISO(), subject: '', created_by: (S.profile && S.profile.full_name) || displayName(S.email) };
+      if (isMemorizer()) row.owner_id = rxMyTid();
+      var r = await sb.from('student_exams').insert(row).select().single();
       if (r.error) return fail(r.error);
       c.list.unshift(r.data); c.open = r.data.id; c.draft = null; c.dirty = false;
       return render();
     }
     if ((el = e.target.closest('[data-rxdel]'))) {
       var y = c.list.filter(function (q) { return q.id === el.getAttribute('data-rxdel'); })[0];
-      if (!y || !confirm('حذف «' + (y.title || RX_DEFAULT) + '» (' + dmy(y.exam_date) + ') ودرجاته؟')) return;
+      if (!y || !rxCanEdit(y) || !confirm('حذف «' + (y.title || RX_DEFAULT) + '» (' + dmy(y.exam_date) + ') ودرجاته؟')) return;
       var dl = await sb.from('student_exams').delete().eq('id', y.id);
       if (dl.error) return fail(dl.error);
       c.list = c.list.filter(function (q) { return q.id !== y.id; }); return render();
     }
-    if (!E) return;
+    if (!E || !rxCanEdit(E)) return;
     var d = rxD();
     if (e.target.closest('[data-rxbandadd]')) { d.bands.push({ from: '', to: '', label: '' }); c.dirty = true; return render(); }
     if ((el = e.target.closest('[data-rxbanddel]'))) { d.bands.splice(Number(el.getAttribute('data-rxbanddel')), 1); c.dirty = true; return render(); }
@@ -218,7 +235,7 @@
       var all = keep.concat(ids), grades = {};
       all.forEach(function (id) { if (d.grades[id] != null && String(d.grades[id]).trim() !== '') grades[id] = String(d.grades[id]).trim(); });
       var pl = [];
-      Object.keys(d.places).forEach(function (id) { var x = findStudent(id), v = String(d.places[id] || '').trim(); if (x && v !== String((x.details && x.details.birth_place) || '')) pl.push([x, v]); });
+      if (!isMemorizer()) Object.keys(d.places).forEach(function (id) { var x = findStudent(id), v = String(d.places[id] || '').trim(); if (x && v !== String((x.details && x.details.birth_place) || '')) pl.push([x, v]); });
       var bands = d.bands.filter(function (b) { return String(b.label || '').trim() && rxNum(b.from) != null && rxNum(b.to) != null; }).map(function (b) { return { from: rxNum(b.from), to: rxNum(b.to), label: String(b.label).trim() }; });
       var ratings = {}; all.forEach(function (id) { if (d.ratings[id]) ratings[id] = d.ratings[id]; });
       var patch = { bands: bands, title: (d.title || '').trim() || RX_DEFAULT, exam_date: d.exam_date || todayISO(), subject: d.subject, committee: rxNames(d), student_ids: all, grades: grades, updated_at: new Date().toISOString() };
@@ -236,7 +253,9 @@
         if (q.error) bad++; else { p[0].details = det; delete d.places[p[0].id]; }
       }));
       if (bad) toast('حُفظ الاختبار وتعذّر حفظ مكان الميلاد لـ ' + bad + ' طالبًا', true);
-      Object.assign(E, patch); c.dirty = !!bad; render(); toast('حُفظ الاختبار');
+      Object.assign(E, patch); c.dirty = !!bad;
+      if (isTeacherRole()) txState().loaded = false; // قد يكون صاحب الاختبار من المصححين
+      render(); toast('حُفظ الاختبار');
     }
   });
   document.addEventListener('change', function (e) {
@@ -244,7 +263,7 @@
     var c = rxState(), el = e.target, id;
     if (el.id === 'rx-cls') { c.cls = el.value; return render(); }
     if (el.id === 'rx-show') { c.show = el.value; return render(); }
-    if (!rxCur() || !rxCanEdit()) return;
+    if (!rxCur() || !rxCanEdit(rxCur())) return;
     var d = rxD();
     if ((id = el.getAttribute('data-rxpick'))) { if (el.checked) d.sel[id] = true; else delete d.sel[id]; c.dirty = true; return render(); }
     if ((id = el.getAttribute('data-rxtpick'))) { if (el.checked) d.tsel[id] = true; else delete d.tsel[id]; return rxMarkDirty(); }
@@ -256,7 +275,7 @@
     if (location.hash !== '#/exams') return;
     var c = rxState(), el = e.target, id;
     if (el.id === 'rx-q') { var pos = el.selectionStart; c.q = el.value; render(); var q = document.getElementById('rx-q'); if (q) { q.focus(); try { q.setSelectionRange(pos, pos); } catch (x) {} } return; }
-    if (!rxCur() || !rxCanEdit()) return;
+    if (!rxCur() || !rxCanEdit(rxCur())) return;
     var d = rxD();
     if (el.id === 'rx-title') { d.title = el.value; return rxMarkDirty(); }
     if (el.id === 'rx-com') { d.committee = el.value; return rxMarkDirty(); }
@@ -274,7 +293,7 @@
     if (TX.uid !== S.uid) { TX.uid = S.uid; TX.loaded = false; TX.loading = false; TX.list = []; TX.open = ''; TX.draft = {}; TX.draftR = {}; }
     return TX;
   }
-  function txHas() { return isTeacherRole() && txState().list.length > 0; }
+  function txHas() { return isTeacherRole() && (isMemorizer() || txState().list.length > 0); }
   async function txLoad() {
     var t = txState();
     if (t.loading || !isTeacherRole()) return;

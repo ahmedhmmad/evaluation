@@ -1208,7 +1208,7 @@
           (next ? (isNow ? 'حتى <bdi>' + esc(next.time[1]) + '</bdi>' : when + '، ' + (next.time ? '<bdi>' + esc(next.time[0]) + '</bdi>' : ord(next))) : 'لا حصص في جدولك') + '</span></strong></div></section>' +
       '<section class="tw-task"><span class="tw-tico">' + tdSv('cal') + '</span><div class="tw-copy"><span class="tw-eye">' + (isNow ? 'حصتك الآن' : 'خطوتك التالية') + '</span>' +
         (next ? '<h2>' + esc(next.subject || ord(next)) + ' — ' + esc(next.cls.join('، ')) + '</h2><p>' + ord(next) + ' · ' + when + (next.time ? ' · ' + ttRange(next.time[0], next.time[1]) : '') + '</p></div>' +
-          '<button type="button" class="tw-cta" data-ro-ok data-twgrade="' + esc(key) + '">رصد درجات الشعبة ' + go1 + '</button>'
+          (isMemorizer() ? '<a class="tw-cta" href="#/examgrades">رصد الاختبارات ' + go1 + '</a>' : '<button type="button" class="tw-cta" data-ro-ok data-twgrade="' + esc(key) + '">رصد درجات الشعبة ' + go1 + '</button>')
           : '<h2>جهّز عملك</h2><p>لا حصص باسمك في جدول الحصص بعد</p></div><a class="tw-cta" href="#/timetable">فتح جدولي ' + go1 + '</a>') + '</section>' +
       '<section class="tw-stats" aria-label="ملخص عملك">' +
         stat('users', TG.missing ? '—' : TG.students.length, 'طلابي', nCls ? 'عدد الشعب التي تدرّسها: ' + nCls : 'لا شعب باسمك بعد', '#/mystudents') +
@@ -1226,7 +1226,8 @@
         }).join('') + (todo.length > 4 ? '<a class="tw-all" href="#/papers">عرض الكل (' + todo.length + ')</a>' : '')
           : '<p class="tw-none">' + (waiting ? 'جارٍ التحميل…' : TD_P.failed && !S.papers ? 'تعذّر جلب الأوراق؛ حدّث الصفحة.' : 'لا أوراق معادة أو مسودات.') + '</p>') + '</section></div>' +
       '<section class="tw-panel tw-quick">' + head('اختصارات مفيدة', 'إجراءات سريعة', '<p>اختر ما تريد القيام به</p>') + '<div class="tw-links">' +
-        quick('grade', '#/grades', 'رصد الدرجات', 'اكتب درجات طلابك') + quick('users', '#/mystudents', 'قائمة الطلاب', 'بيانات طلاب شعبك وهواتفهم') + (txHas() ? quick('grade', '#/examgrades', 'رصد الاختبارات', 'اختبارات كلّفتك بها الإدارة') : '') +
+        (isMemorizer() ? quick('grade', '#/examgrades', 'رصد الاختبارات', 'الاختبارات المكلَّف بتصحيحها') + quick('paper', '#/exams', 'الاختبارات', 'شكّل اختبارًا واختر الطلاب والمصححين') + quick('users', '#/mystudents', 'قائمة الطلاب', 'بيانات طلاب شعبك وهواتفهم')
+          : quick('grade', '#/grades', 'رصد الدرجات', 'اكتب درجات طلابك') + quick('users', '#/mystudents', 'قائمة الطلاب', 'بيانات طلاب شعبك وهواتفهم') + (txHas() ? quick('grade', '#/examgrades', 'رصد الاختبارات', 'اختبارات كلّفتك بها الإدارة') : '')) +
         (S.myStaff ? quick('paper', '#/papers', 'أوراق العمل والاختبارات', 'أنشئ ورقة واطبعها') : quick('cal', '#/timetable', 'جدولي', 'حصصك طوال الأسبوع')) + '</div></section></div>';
   }
 

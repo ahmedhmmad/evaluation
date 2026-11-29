@@ -814,7 +814,9 @@
     if (canAttView()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.unshift(['#/affairs', 'affairs', 'إدارة شئون الطلاب'], ['#/discipline', 'discipline', 'سجل المخالفات'], ['#/exits', 'exits', 'إذن خروج الطلاب'], ['#/exams', 'exams', 'الاختبارات']); });
     if (S.myStaff) groups.push({ title: 'حسابي', items: [['#/mine', 'mine', 'دوامي وراتبي'], ['#/papers', 'papers', 'أوراق العمل والاختبارات']] });
     else if (canPapers()) groups.forEach(function (g) { if (g.title === 'المعلمون') g.items.push(['#/papers', 'papers', 'أوراق العمل والاختبارات']); });
-    if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
+    // المحفّظ: لا رصد لدرجات المواد؛ يرصد الاختبارات المكلَّف بها ويشكّل اختبارات
+    if (isMemorizer()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/examgrades', 'examgrades', 'رصد الاختبارات'], ['#/exams', 'exams', 'الاختبارات']] });
+    else if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
     else if (isAdmin() || isManager()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/grades', 'grades', 'الدرجات'], ['#/toppers', 'toppers', 'الأوائل'], ['#/gradestatus', 'gradestatus', 'متابعة الرصد'], ['#/quranstatus', 'quranstatus', 'معلمو القرآن']); });
     if (isAdmin()) groups.forEach(function (g) { if (g.title === 'الإدارة') g.items.push(['#/gradecfg', 'gradecfg', 'إعداد الدرجات']); });
     if (!isTeacherRole() && (isStaff() || isRegistrar() || S.myStaff)) groups.push({ title: 'التوقيعات', items: [['#/signatures', 'signatures', 'التوقيع الإلكتروني']] });
@@ -870,7 +872,7 @@
     if (h === '#/papers' && canPapers()) return 'papers';
     if (h === '#/thome' && isTeacherRole()) return 'thome';
     if (h === '#/mystudents' && isTeacherRole()) return 'mystudents';
-    if (h === '#/grades' && (isTeacherRole() || isAdmin() || isManager())) return 'grades';
+    if (h === '#/grades' && (isTeacherRole() && !isMemorizer() || isAdmin() || isManager())) return 'grades';
     if (h === '#/examgrades' && isTeacherRole()) return 'examgrades';
     if (h === '#/toppers' && (isAdmin() || isManager())) return 'toppers';
     if (h === '#/gradestatus' && (isAdmin() || isManager())) return 'gradestatus';
@@ -879,7 +881,7 @@
     if (h === '#/signatures') return 'signatures';
     if (h === '#/messages' && canRecordAtt()) return 'messages';
     if (h === '#/exits' && canAttView()) return 'exits';
-    if (h === '#/exams' && canAttView()) return 'exams';
+    if (h === '#/exams' && (canAttView() || isMemorizer())) return 'exams';
     if (h === '#/discipline' && canDisc()) return 'discipline';
     if (h === '#/custody' && canView()) return 'custody';
     if (h === '#/orders' && canView()) return 'orders';

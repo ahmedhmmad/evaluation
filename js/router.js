@@ -24,6 +24,7 @@
     if (location.hash === '#/thome' && isTeacherRole()) return renderTeacherHome();
     if (isTeacherRole() && (location.hash === '' || location.hash === '#') && !ui.thomeSeen) { ui.thomeSeen = true; return go('#/thome'); }
     if (location.hash === '#/mystudents' && isTeacherRole()) return renderMyStudents();
+    if (location.hash === '#/grades' && isMemorizer()) return go('#/examgrades');
     if (location.hash === '#/grades' && (isTeacherRole() || isAdmin() || isManager())) return renderGrades();
     if (location.hash === '#/examgrades' && isTeacherRole()) return renderExamGrades();
     if (location.hash === '#/toppers' && (isAdmin() || isManager())) return renderToppers();
@@ -36,7 +37,7 @@
     var r = h.match(/^#\/r\/(.+)$/);
     if (h === '#/messages' && canRecordAtt()) return renderMessages();
     if (h === '#/exits' && canAttView()) return renderExits();
-    if (h === '#/exams' && canAttView()) return renderExams();
+    if (h === '#/exams' && (canAttView() || isMemorizer())) return renderExams();
     if (h === '#/discipline' && canDisc()) return renderDiscipline();
     if (h === '#/custody' && canView()) return renderCustody();
     if (h === '#/orders' && canView()) return renderOrders();
