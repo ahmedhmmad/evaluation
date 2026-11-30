@@ -584,12 +584,12 @@
       var ded = x.dAbsent + x.dLeave + x.dLate + x.dNotEmp + x.ded;
       tot.salary += x.salary; tot.ded += ded; tot.add += x.add; tot.net += x.net;
       return '<tr style="height:' + 'ROWMM' + 'mm">' + c(i + 1) + '<td style="font-size:' + (x.name.length > 26 ? .74 : x.name.length > 20 ? .84 : nameEm) + 'em;line-height:1.15"><b>' + esc(x.name) + '</b></td>' + m(prMoney(x.salary)) + c(x.present) + c(x.absent) + c(x.leave) +
-        c(x.lateDays ? x.lateDays + '/' + x.lateMins + 'د' : '') + m(ded ? prMoney(ded) : '') + m(x.add ? prMoney(x.add) : '') + m(prMoney(x.net), true) + '<td></td></tr>';
+        m(x.lateDays ? x.lateDays + '/' + x.lateMins + 'د' : '') + m(ded ? prMoney(ded) : '') + m(x.add ? prMoney(x.add) : '') + m(prMoney(x.net), true) + '<td></td></tr>';
     });
     // كشف الرواتب وحده بترويسة الأكاديمية والمؤسسة الشريكة، وتوقيعات مدير الأكاديمية ومدير المؤسسة المانحة ومدير المؤسسة الشريكة
     var head = reportHead('كشف الرواتب', [['الشهر', monthLabel(P.month)], ['الحالة', P.approved ? 'معتمد' : 'غير معتمد'], ['عدد الموظفين', P.rows.length]], { banner: 'banner-payroll.png' }).replace(/^<img class="wm"[^>]*>/, '');
     // كل صفحة قسم قائم بذاته: الترويسة وعنوان الكشف ورأس الجدول، فتظهر كلها في كل صفحة (الترويسة الطويلة لا يكرّرها رأس الجدول وحده)
-    var colHead = '<colgroup><col style="width:3.5%"><col style="width:22.5%"><col style="width:10.5%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:4.5%"><col style="width:6%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:12.5%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
+    var colHead = '<colgroup><col style="width:3.5%"><col style="width:20%"><col style="width:10%"><col style="width:5.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:10.5%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
     var totalRow = '<tr><td></td><td><b>المجموع</b></td>' + m(prMoney(tot.salary), true) + '<td colspan="4"></td>' + m(prMoney(tot.ded), true) + m(prMoney(tot.add), true) + m(prMoney(tot.net), true) + '<td></td></tr>';
     var parts = '';
     for (var pg = 0; pg < pages; pg++) {
