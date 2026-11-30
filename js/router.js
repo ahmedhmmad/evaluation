@@ -75,6 +75,7 @@
     if (h === '#/admin' && canView()) return renderAdmin();
     if (h === '#/rooms' && canView()) return renderRooms();
     if (h === '#/audit' && isAdmin()) return renderAudit();
+    if (h === '#/integrations' && isAdmin()) return renderIntegrations();
     if (h === '#/parents' && isAdmin()) return renderParents();
     if (h === '#/attendance' && canAttView()) return renderAttendance();
     if (h === '#/reports' && canView()) return renderReports();

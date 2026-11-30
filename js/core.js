@@ -223,7 +223,7 @@
      ويُرسل مع كل طلب إلى القاعدة، فتقبله القاعدة فقط إن كانت الشاشة ممنوحة له. عند الخروج منها يعود إلى صلاحيته */
   var ACT_AREA = '';
   // شاشات لا تُمنح: الرئيسية، الإعدادات والمستخدمون، سجل التعديلات، وما هو خاص بصاحب الحساب
-  var PERM_SKIP = ['home', 'admin', 'audit', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades'];
+  var PERM_SKIP = ['home', 'admin', 'audit', 'integrations', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades'];
   // مسارات فرعية لا تبدأ بمسار الشاشة نفسها
   var PERM_ALIAS = { teachers: ['#/t/'], visits: ['#/v/'] };
   function permsColumn() { var b = S.baseProfile || S.profile; return !!b && 'perms' in b; }
@@ -862,7 +862,7 @@
       groups[1].items.push(['#/staff', 'staff', 'بيانات العاملين'], ['#/staffatt', 'staffatt', 'دوام الموظفين']);
       groups.push(
         { title: 'الطلاب', items: [['#/students', 'students', 'تسجيل الطلاب'], ['#/classes', 'classes', 'الطلاب حسب الشعب'], ['#/attendance', 'attendance', 'الحضور والغياب'], ['#/reports', 'reports', 'التقارير'], ['#/transport', 'transport', 'المواصلات']].concat(isAdmin() ? [['#/parents', 'parents', 'روابط أولياء الأمور'], ['#/messages', 'messages', 'رسائل واتساب']] : []) },
-        { title: 'الإدارة', items: [['#/rooms', 'rooms', 'إعداد الفصول'], ['#/admin', 'admin', 'الإعدادات والمستخدمون']].concat(isAdmin() ? [['#/audit', 'audit', 'سجل التعديلات']] : []) }
+        { title: 'الإدارة', items: [['#/rooms', 'rooms', 'إعداد الفصول'], ['#/admin', 'admin', 'الإعدادات والمستخدمون']].concat(isAdmin() ? [['#/audit', 'audit', 'سجل التعديلات'], ['#/integrations', 'integrations', 'التكامل مع سفراء']] : []) }
       );
     }
     if (prLevel()) groups.splice(canView() ? groups.length - 1 : groups.length, 0, { title: 'الرواتب', items: [['#/payroll', 'payroll', 'إعدادات الرواتب'], ['#/payrun', 'payrun', 'حساب الرواتب']] });
@@ -905,6 +905,7 @@
     if (/^#\/transport/.test(h)) return 'transport';
     if (/^#\/classes/.test(h) && canView()) return 'classes';
     if (h === '#/audit' && isAdmin()) return 'audit';
+    if (h === '#/integrations' && isAdmin()) return 'integrations';
     if (h === '#/parents' && isAdmin()) return 'parents';
     if (h === '#/staffatt' && canView()) return 'staffatt';
     if ((h === '#/payroll' || h === '#/payrun') && prLevel()) return h.slice(2);
