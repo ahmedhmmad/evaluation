@@ -452,10 +452,25 @@
     }).join('');
     return '<div class="arc-people">' + (chips || '<span class="arc-mute">لم يُضف أحد بعد</span>') + '</div>' +
       '<div class="arc-padd"><input class="arc-in" list="arc-staff" data-arc-padd placeholder="' + (staff.length ? 'اكتب اسم العامل واختره، أو اكتب اسمًا من خارج العاملين ثم Enter' : 'اكتب الاسم ثم Enter') + '">' +
-      '<datalist id="arc-staff">' + staff.filter(function (t) { return !chosen[t.id]; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist></div>';
+      '<datalist id="arc-staff">' + arcGroups().map(function (g) { return '<option value="' + esc(g.label) + '">'; }).join('') +
+        staff.filter(function (t) { return !chosen[t.id]; }).map(function (t) { return '<option value="' + esc(t.name) + '">'; }).join('') + '</datalist></div>';
+  }
+  // المجموعات في قائمة الحضور: اختيار مجموعة يضيف كل العاملين فيها (على رأس عملهم اليوم)
+  var ARC_GROUPS = [['', 'جميع العاملين'], ['هيئة تدريس', 'الهيئة التدريسية'], ['إدارية', 'الهيئة الإدارية'], ['محفظون', 'المحفظون'], ['خدمات مساندة', 'الخدمات المساندة'], ['خدمات معاونة', 'الخدمات المعاونة']];
+  function arcGroups() {
+    var staff = staffList().filter(function (t) { return employedOn(t, todayISO()); });
+    return ARC_GROUPS.map(function (g) {
+      var m = staff.filter(function (t) { return !g[0] || staffCat(t) === g[0]; });
+      return { label: 'مجموعة: ' + g[1] + ' (' + m.length + ')', members: m };
+    }).filter(function (g) { return g.members.length; });
+  }
+  function arcPickKnown(v) {
+    return (S.teachers || []).some(function (x) { return x.name === v; }) || arcGroups().some(function (g) { return g.label === v; });
   }
   function arcAddPerson(list, name, withStatus) {
     name = String(name || '').trim(); if (!name) return false;
+    var g = arcGroups().filter(function (x) { return x.label === name; })[0];
+    if (g) return g.members.reduce(function (any, t) { return arcAddPerson(list, t.name, withStatus) || any; }, false);
     var t = (S.teachers || []).filter(function (x) { return x.name === name; })[0];
     if (list.some(function (p) { return t ? p.id === t.id : p.name === name; })) return false;
     list.push(Object.assign({ id: t ? t.id : null, name: t ? t.name : name }, withStatus ? { st: 'present' } : {}));
@@ -715,8 +730,8 @@
       return;
     }
     if (document.getElementById('arc-modal') && e.target.closest('#arc-modal')) {
-      if ((el = e.target.closest('[data-arc-mclose]'))) {
-        if (el.classList.contains('arc-ov') && e.target !== el) return;
+      // الإغلاق: زر الإغلاق أو الضغط على الخلفية نفسها (لا على ما داخل النافذة)
+      if ((el = e.target.closest('[data-arc-mclose]')) && !(el.classList.contains('arc-ov') && e.target !== el)) {
         if (ARC.sending) return;
         return arcModalClose();
       }
@@ -791,7 +806,7 @@
     if (t.id === 'arc-year') { u.year = t.value; u.lim = 40; return render(); }
     if (t.id === 'arc-month') { u.month = t.value; u.lim = 40; return render(); }
     if (t.hasAttribute('data-arc-pst') && ARC.mf) { arcMinGrab(); return render(); }
-    if (t.hasAttribute('data-arc-padd') && ARC.mf && (S.teachers || []).some(function (x) { return x.name === t.value; })) { arcMinGrab(); if (arcAddPerson(ARC.mf.f.people, t.value, true)) render(); return; }
+    if (t.hasAttribute('data-arc-padd') && ARC.mf && arcPickKnown(t.value)) { arcMinGrab(); if (arcAddPerson(ARC.mf.f.people, t.value, true)) render(); return; }
     if (t.hasAttribute('data-arc-refile')) {
       var d = arcDoc(t.getAttribute('data-arc-refile')), file = t.files && t.files[0]; if (!d || !file) return;
       toast('جارٍ رفع الملف…');
@@ -815,11 +830,11 @@
     var t = e.target;
     if (t.closest && t.closest('#arc-modal') && t.hasAttribute('data-arc-padd')) {
       // اختيار اسم من القائمة المنسدلة
-      if ((S.teachers || []).some(function (x) { return x.name === t.value; })) { arcGrab(); if (arcAddPerson(ARC.modal.f.people = ARC.modal.f.people || [], t.value, false)) arcModalRender(); }
+      if (arcPickKnown(t.value)) { arcGrab(); if (arcAddPerson(ARC.modal.f.people = ARC.modal.f.people || [], t.value, false)) arcModalRender(); }
       return;
     }
     if (arcOn() && ARC.mf && t.hasAttribute && t.hasAttribute('data-arc-padd')) {
-      if ((S.teachers || []).some(function (x) { return x.name === t.value; })) {
+      if (arcPickKnown(t.value)) {
         arcMinGrab(); if (arcAddPerson(ARC.mf.f.people, t.value, true)) { render(); var pi = app.querySelector('[data-arc-padd]'); if (pi) pi.focus(); }
       }
       return;
