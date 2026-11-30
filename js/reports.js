@@ -435,7 +435,7 @@
     'busprint', 'cprint', 'cprofile', 'cedit', 'checkclose', 'checkopen', 'checksev', 'checkxlsx', 'latestate', 'latexlsx', 'mreceipt', 'mdesk', 'rcfind', 'rcpick',
     'regbook', 'rfprint', 'rfxlsx', 'stprint', 'stprofile', 'ststatus', 'stxlsx', 'stedit', 'tedit', 'tgo', 'tpclass', 'tpstatus', 'tpx', 'voidxlsx', 'staffcat',
     'open', 'openv', 'backup', 'excancel', 'scanclose', 'sibfixclose', 'impcancel', 'staffimpcancel'];
-  var VIEW_ACTS = ['back', 'print', 'reload', 'signout', 'sync', 'auth-mode'];
+  var VIEW_ACTS = ['back', 'print', 'reload', 'signout', 'sync', 'theme', 'auth-mode'];
   var VIEW_INPUTS = ['tp-class', 'tp-search', 't-month', 't-search', 'att-cls', 'att-day', 'att-from', 'att-to', 'att-exp-month', 'att-exp-day', 'cls-search', 'rc-id', 'st-class'];
 
   var REG_T_BLOCK = '[data-mrefund],[data-rcrefund],[data-rfsave],[data-mvoid],[data-mexempt],[data-exsave],[data-exdel],[data-suspend],[data-unsuspend],[data-gracegive],' +

@@ -918,19 +918,30 @@
     return label;
   }
 
+  /* القالب: «الكلاسيكي» (الأصلي) أو «الحديث» (من تصميم figma/redesgin.zip). الاختيار في هذا المتصفح فقط، والوظائف واحدة في القالبين */
+  function uiTheme() { try { return localStorage.getItem('ui_theme') === 'modern' ? 'modern' : 'classic'; } catch (e) { return 'classic'; } }
+  function setTheme(t) {
+    try { localStorage.setItem('ui_theme', t); } catch (e) {}
+    document.body.classList.toggle('theme-modern', t === 'modern');
+    render();
+  }
+  document.body.classList.toggle('theme-modern', uiTheme() === 'modern');
+
   function renderSide() {
     var signedIn = !!(S.uid && S.ready && role() !== 'pending' && !(S.profile && S.profile.must_change_password));
     shell.classList.toggle('bare', !signedIn);
     var tch = signedIn && (S.baseProfile || S.profile || {}).role === 'teacher', active = signedIn ? activeKey() : '';
-    if (assessKey(active)) active = 'assess';
     shell.classList.toggle('tch', !!tch);
     shell.classList.toggle('tch-home', !!tch && active === 'thome');
     if (!signedIn) { sideNav.innerHTML = ''; userbar.innerHTML = ''; return; }
-    var todoN = tch ? tdTodo().length : 0;
-    sideNav.innerHTML = assessCollapse(navModel()).map(function (g) {
+    var todoN = tch ? tdTodo().length : 0, groups = navModel();
+    active = hubNavKey(active, groups);
+    // مراكز العمل (js/assess.js): بند واحد لكل مجموعة شاشات متقاربة
+    sideNav.innerHTML = hubCollapse(groups).map(function (g) {
+      if (!g.items.length) return '';
       return (g.title ? '<h3>' + g.title + '</h3>' : '') + g.items.map(function (it) {
         return '<a href="' + it[0] + '"' + (it[1] === active || active === 'thome' && it[0] === '#/thome' ? ' class="on" aria-current="page"' : '') + '>' +
-          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[it[1]] + '"/></svg>' + it[2] + (it[1] === 'papers' && todoN ? '<b class="nav-n">' + todoN + '</b>' : '') + '</a>';
+          '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICONS[it[3] || it[1]] + '"/></svg>' + it[2] + ((it[1] === 'papers' || it[4]) && todoN ? '<b class="nav-n">' + todoN + '</b>' : '') + '</a>';
       }).join('');
     }).join('');
     document.getElementById('brand-name').textContent = schoolName();
@@ -944,6 +955,7 @@
       '<button type="button" class="btn" data-act="sync" title="إعادة جلب البيانات من القاعدة">مزامنة البيانات</button>' +
       '<div class="role" title="رقم نسخة البرنامج المفتوحة في هذا المتصفح">نسخة البرنامج: ' + APP_BUILD + '</div>' +
       (S.syncedAt ? '<div class="role">آخر مزامنة: ' + S.syncedAt.toLocaleTimeString('ar-u-nu-latn', { hour: '2-digit', minute: '2-digit' }) + '</div>' : '') +
+      '<button type="button" class="btn" data-act="theme" title="التبديل بين القالبين؛ يُحفظ الاختيار في هذا المتصفح">' + (uiTheme() === 'modern' ? 'القالب الكلاسيكي' : 'القالب الحديث') + '</button>' +
       '<button type="button" class="btn" data-act="signout">تسجيل الخروج</button>' + (tch ? '</div></details>' : '');
   }
 

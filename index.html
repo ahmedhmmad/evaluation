@@ -1578,6 +1578,85 @@
     .arc-sprev iframe { zoom: .4; }
     .arc-minbar .arc-btn { flex: 1 1 45%; }
   }
+
+  /* مراكز العمل (js/assess.js): شريط تبويبات المركز أعلى كل شاشة منه — في القالبين */
+  nav.tabs.hub-bar { flex: none; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+
+  /* ---------- القالب الحديث (body.theme-modern) — من تصميم figma/redesgin.zip ----------
+     طبقة فوق القالب الكلاسيكي للشاشة فقط؛ الأوراق المطبوعة لا تتغير. يُختار من بطاقة المستخدم ويُحفظ في المتصفح */
+  @media screen {
+    body.theme-modern {
+      --bg: #F7F8FA; --line: #E7E8EC; --ink: #5A6070; --muted: #8A91A0;
+      --green: #38866C; --green-soft: #E8F5EF; --red: #B75858; --red-soft: #FAEDED; --amber: #B47D25; --amber-soft: #FFF6DF;
+      --shadow: 0 8px 28px rgba(20,35,65,.06);
+      background: #F7F8FA;
+    }
+    body.theme-modern #shell #side { width: 260px; padding: 6px 7px 12px; }
+    body.theme-modern #shell #side .brand { border-bottom: 0; margin: 0 6px 10px; padding: 20px 10px 14px; }
+    body.theme-modern #shell #side .brand .tree-logo { border-radius: 14px; }
+    body.theme-modern #shell #side-nav h3 { color: #8FA1C5; font-size: .72rem; font-weight: 600; margin: 14px 13px 6px; opacity: 1; }
+    body.theme-modern #shell #side-nav a { position: relative; min-height: 43px; padding: 8px 13px; gap: 12px; margin: 2px 0; border-radius: 11px; color: #CBD5E8; font-size: .9rem; font-weight: 500; background: none; box-shadow: none; }
+    body.theme-modern #shell #side-nav a svg { opacity: .82; }
+    body.theme-modern #shell #side-nav a:hover, body.theme-modern #shell #side-nav a.on { color: #fff; background: rgba(255,255,255,.12); }
+    body.theme-modern #shell #side-nav a.on { font-weight: 700; }
+    body.theme-modern #shell #side-nav a.on::before { content: ""; position: absolute; right: 1px; top: 50%; width: 3px; height: 20px; margin-top: -10px; border-radius: 3px; background: var(--gold); }
+    body.theme-modern #shell #side-nav a.on svg { opacity: 1; }
+    body.theme-modern .nav-n { background: var(--gold); color: var(--primary); border-radius: 8px; }
+    body.theme-modern #shell .side-user { margin: 8px 6px 0; padding: 12px; border: 1px solid rgba(255,255,255,.09); border-radius: 14px; background: rgba(5,20,52,.48); }
+    body.theme-modern #shell .side-user .btn { border-color: rgba(255,255,255,.22); border-radius: 9px; font-size: .82rem; margin-top: 6px; }
+    body.theme-modern main { max-width: 1320px; padding: 26px 34px 46px; }
+
+    /* رأس الصفحة: لوحة كحلية بالنقش والموجة الذهبية */
+    body.theme-modern .page-head, body.theme-modern h1.page-title {
+      position: relative; overflow: hidden; min-height: 96px; padding: 22px 27px; margin-bottom: 18px; border-radius: 16px; box-shadow: var(--shadow); color: #fff;
+      background: var(--primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96' viewBox='0 0 96 96'%3E%3Cg fill='none' stroke='%23C8A45D' stroke-opacity='.16' stroke-width='1'%3E%3Cpath d='M22 22h52v52H22z'/%3E%3Cpath d='M48 11.2L84.8 48 48 84.8 11.2 48z'/%3E%3Cpath d='M48 29l19 19-19 19-19-19z'/%3E%3C/g%3E%3C/svg%3E") repeat; background-size: 96px;
+    }
+    body.theme-modern .page-head::after, body.theme-modern h1.page-title::after { content: ""; position: absolute; right: 0; bottom: -10px; width: 160px; height: 22px; border-bottom: 3px solid var(--gold); border-radius: 50%; transform: rotate(-2deg); opacity: .9; pointer-events: none; }
+    body.theme-modern h1.page-title { display: flex; align-items: center; font-size: 1.45rem; }
+    body.theme-modern .page-head h1 { color: #fff; font-size: 1.55rem; }
+    body.theme-modern .page-head p, body.theme-modern .page-head .hint { color: #CDD5E5; }
+    body.theme-modern .page-head a:not(.btn) { color: var(--gold); }
+    body.theme-modern .page-head b, body.theme-modern .page-head strong { color: #fff; }
+    body.theme-modern .page-head .btn:not(.primary) { background: rgba(255,255,255,.09); border-color: rgba(255,255,255,.28); color: #fff; }
+
+    /* التبويبات: خط ذهبي تحت التبويب المختار، والفرعية أزرار مستديرة */
+    body.theme-modern nav.tabs { gap: 22px; }
+    body.theme-modern nav.tabs button { min-height: 48px; padding: 12px 2px 9px; border-bottom-width: 2px; color: #767E8E; font-weight: 500; font-size: .92rem; }
+    body.theme-modern nav.tabs button:hover { background: none; color: var(--primary); }
+    body.theme-modern nav.tabs button.on { color: var(--primary); font-weight: 700; }
+    body.theme-modern nav.tabs.sub { gap: 7px; padding: 0; margin: 0 0 15px; background: none; border: 0; border-radius: 0; }
+    body.theme-modern nav.tabs.sub button { min-height: 34px; padding: 5px 15px; border: 1px solid #E2E4E8; border-radius: 17px; background: #fff; color: #747B89; font-size: .82rem; }
+    body.theme-modern nav.tabs.sub button.on { background: var(--primary); border-color: var(--primary); color: #fff; }
+
+    /* البطاقات والمؤشرات والجداول والأزرار */
+    body.theme-modern .card { background: #fff; border: 1px solid #E9EBEF; border-radius: 16px; box-shadow: var(--shadow); }
+    body.theme-modern .card h2 { font-size: 1.02rem; }
+    body.theme-modern .card.stat, body.theme-modern div.stat:hover { border-top: 1px solid #ECEEF1; }
+    body.theme-modern .stat:hover { border-color: #D5DAE3; box-shadow: 0 8px 28px rgba(20,35,65,.09); }
+    body.theme-modern .stat .lbl { color: var(--ink); font-weight: 600; font-size: .85rem; }
+    body.theme-modern .stat .num { font-size: 1.75rem; }
+    body.theme-modern table.grid th, body.theme-modern table.criteria th { background: #F8F9FA; color: #858C98; font-size: .8rem; font-weight: 600; }
+    body.theme-modern table.grid td, body.theme-modern table.criteria td { border-bottom-color: #EDF0F2; }
+    body.theme-modern table.grid tbody tr:hover td { background: #FBFCFD; }
+    body.theme-modern table.grid tfoot td { background: #F8F9FA; }
+    body.theme-modern .btn { border-radius: 10px; border-color: #E1E3E8; }
+    body.theme-modern .btn:hover { background: #F7F8FA; border-color: #C9CFDA; }
+    body.theme-modern .btn.primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); }
+    body.theme-modern .chip { border-radius: 17px; }
+    body.theme-modern input:not([type=checkbox]):not([type=radio]):not([type=range]), body.theme-modern select, body.theme-modern textarea { border-color: #DFE2E7; border-radius: 9px; }
+
+    /* الجوال: شريط علوي أبيض */
+    body.theme-modern .topbar { background: #fff; color: var(--primary); border-bottom: 1px solid var(--line); }
+    body.theme-modern .topbar::after { display: none; }
+    body.theme-modern #menu-btn { color: var(--primary); }
+    body.theme-modern #shell.bare .topbar { background: var(--primary); color: #fff; border: 0; }
+    @media (max-width: 900px) {
+      body.theme-modern main { padding: 15px 14px 60px; }
+      body.theme-modern .page-head, body.theme-modern h1.page-title { min-height: 80px; padding: 16px 18px; }
+      body.theme-modern .page-head h1 { font-size: 1.25rem; }
+      body.theme-modern nav.tabs { gap: 16px; }
+    }
+  }
 </style>
 </head>
 <body>
@@ -1604,7 +1683,7 @@
 <script>
 /* سكربت الموقع مقسَّم إلى ملفات في مجلد js تُحمَّل بهذا الترتيب، وكلها في نطاق واحد مشترك (كأنها ملف واحد).
    غيّر APP_BUILD مع كل تعديل في أي ملف منها: به يأخذ المتصفح الملفات كلها بنسخة واحدة جديدة. */
-var APP_BUILD = '30/11 — 1';
+var APP_BUILD = '30/11 — 2';
 (function () {
   var v = '?v=' + encodeURIComponent(APP_BUILD);
   ['core', 'staff', 'students', 'transport', 'admin', 'router', 'affairs', 'exams', 'toppers', 'gradestatus', 'archive', 'assess', 'timetable-base', 'staff-attendance', 'payroll', 'papers', 'staff-sheets', 'timetable', 'attendance', 'messaging', 'reports', 'print', 'start'].forEach(function (n) {

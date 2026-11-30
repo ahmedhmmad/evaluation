@@ -1,43 +1,79 @@
 'use strict';
-  /* ---------- الاختبارات والدرجات: شاشة واحدة بتبويبات ----------
-     رصد الدرجات، رصد الاختبارات (المعلم)، الاختبارات، الأوائل، متابعة الرصد. كل تبويب هو الشاشة نفسها بمسارها ومفتاح صلاحيتها كما كانت،
-     فلا تتغير الصلاحيات الممنوحة؛ يتغير العرض فقط: بند واحد في القائمة الجانبية، وشريط تبويبات أعلى كل شاشة منها يظهر منه ما يحق للمستخدم. */
-  var ASSESS_TABS = [['grades', 'رصد الدرجات'], ['examgrades', 'رصد الاختبارات'], ['exams', 'الاختبارات'], ['toppers', 'الأوائل'], ['gradestatus', 'متابعة الرصد'], ['quranstatus', 'معلمو القرآن']];
-  function assessKey(k) { return ASSESS_TABS.some(function (t) { return t[0] === k; }); }
-  // البنود المتاحة للمستخدم من القائمة: [مسار، مفتاح، عنوان التبويب] بترتيب التبويبات
-  function assessTabs(groups) {
+  /* ---------- مراكز العمل: الشاشات المتقاربة تحت بند واحد بتبويبات ----------
+     كل مركز يضم شاشات قائمة بمساراتها ومفاتيح صلاحياتها كما هي، فلا تتغير الصلاحيات الممنوحة؛ يتغير العرض فقط:
+     بند واحد في القائمة الجانبية يفتح أول شاشة متاحة منه، وشريط تبويبات أعلى كل شاشة منه يظهر منه ما يحق للمستخدم.
+     المركز الذي لا يتاح منه للمستخدم إلا شاشة واحدة يظهر باسم تلك الشاشة نفسها. يعمل في القالبين (الكلاسيكي والحديث). */
+  // [المفتاح، الاسم، أيقونة القائمة، الشاشات بترتيب التبويبات]
+  var HUBS = [
+    ['hub-students', 'الطلاب', 'students', ['students', 'classes', 'affairs', 'discipline', 'exits', 'mystudents']],
+    ['hub-attend', 'الحضور والدوام', 'attendance', ['attendance', 'staffatt']],
+    ['assess', 'الاختبارات والدرجات', 'assess', ['grades', 'examgrades', 'exams', 'toppers', 'gradestatus', 'quranstatus', 'gradecfg']],
+    ['hub-people', 'المعلمون والإشراف', 'teachers', ['teachers', 'visits', 'results', 'staff', 'papers']],
+    ['hub-org', 'التنظيم المدرسي', 'timetable', ['timetable', 'rooms', 'committees']],
+    ['hub-transport', 'المواصلات', 'transport', ['transport']],
+    ['hub-finance', 'المالية', 'payrun', ['payrun', 'payroll', 'orders', 'claims', 'custody']],
+    ['hub-comm', 'التواصل', 'messages', ['messages', 'parents']],
+    ['hub-docs', 'الوثائق', 'archive', ['archive', 'reports', 'signatures']],
+    ['hub-settings', 'الإعدادات', 'admin', ['admin', 'audit']],
+    ['hub-account', 'حسابي', 'mine', ['mine', 'papers']]
+  ];
+  // عناوين التبويبات التي تختلف عن اسم البند في القائمة
+  var HUB_TAB_LABEL = { grades: 'رصد الدرجات' };
+  // أوراق العمل: في «حسابي» لمن له حساب موظف، وإلا في «المعلمون والإشراف»
+  function hubOfKey(k) {
+    for (var i = 0; i < HUBS.length; i++) {
+      if (k === 'papers' && (HUBS[i][0] === 'hub-account') !== !!S.myStaff) continue;
+      if (HUBS[i][3].indexOf(k) > -1) return HUBS[i];
+    }
+    return null;
+  }
+  // الشاشات المتاحة للمستخدم من مركز: [مسار، مفتاح، عنوان التبويب] بترتيب التبويبات
+  function hubTabs(hub, groups) {
     var have = {};
-    (groups || navModel()).forEach(function (g) { g.items.forEach(function (it) { have[it[1]] = it[0]; }); });
-    return ASSESS_TABS.filter(function (t) { return have[t[0]]; }).map(function (t) { return [have[t[0]], t[0], t[1]]; });
+    (groups || navModel()).forEach(function (g) { g.items.forEach(function (it) { if (!have[it[1]]) have[it[1]] = it; }); });
+    return hub[3].filter(function (k) { return have[k] && hubOfKey(k) === hub; }).map(function (k) { return [have[k][0], k, HUB_TAB_LABEL[k] || have[k][2]]; });
   }
-  // القائمة الجانبية: تُدمج بنود الاختبارات والدرجات في بند واحد يفتح أول تبويب متاح
-  function assessCollapse(groups) {
-    var tabs = assessTabs(groups), put = false;
-    if (!tabs.length) return groups;
-    var out = groups.map(function (g) {
-      var items = [];
+  // مفتاح بند القائمة الذي تتبعه الشاشة الحالية
+  function hubNavKey(k, groups) {
+    var hub = hubOfKey(k);
+    return hub && hubTabs(hub, groups).length > 1 ? hub[0] : k;
+  }
+  // القائمة الجانبية: الرئيسية، ثم المراكز بترتيبها، ثم ما لا ينتمي إلى مركز
+  function hubCollapse(groups) {
+    var lead = [], rest = [], seen = {};
+    groups.forEach(function (g) {
       g.items.forEach(function (it) {
-        if (!assessKey(it[1])) return items.push(it);
-        if (!put) { put = true; items.push([tabs[0][0], 'assess', tabs.length > 1 ? 'الاختبارات والدرجات' : tabs[0][2]]); }
+        if (seen[it[1]]) return;
+        seen[it[1]] = 1;
+        if (!hubOfKey(it[1])) (g.title ? rest : lead).push(it);
       });
-      return Object.assign({}, g, { items: items });
     });
-    return out;
+    var hubs = [];
+    HUBS.forEach(function (hub) {
+      var tabs = hubTabs(hub, groups);
+      if (tabs.length === 1) hubs.push(tabs[0]);
+      else if (tabs.length > 1) hubs.push([tabs[0][0], hub[0], hub[1], hub[2], tabs.some(function (t) { return t[1] === 'papers'; })]);
+    });
+    return [{ items: lead }, { title: lead.length ? 'مراكز العمل' : '', items: hubs.concat(rest) }];
   }
-  function assessBar() {
-    var tabs = assessTabs(), h = location.hash;
-    if (tabs.length < 2 || !tabs.some(function (t) { return t[0] === h; })) return '';
-    return '<nav class="tabs no-print" data-assess-bar style="margin-bottom:12px;border-bottom:1px solid var(--line)">' + tabs.map(function (t) {
-      return '<button type="button" data-assess-go="' + t[0] + '" data-ro-ok' + (t[0] === h ? ' class="on" aria-current="page"' : '') + '>' + t[2] + '</button>';
+  function hubBar() {
+    if (!S.ready || !S.uid) return '';
+    var k = activeKey(), hub = hubOfKey(k);
+    if (!hub) return '';
+    var tabs = hubTabs(hub);
+    if (tabs.length < 2) return '';
+    return '<nav class="tabs hub-bar no-print" data-hub-bar aria-label="' + hub[1] + '">' + tabs.map(function (t) {
+      return '<button type="button" data-hub-go="' + t[0] + '" data-ro-ok' + (t[1] === k ? ' class="on" aria-current="page"' : '') + '>' + t[2] + '</button>';
     }).join('') + '</nav>';
   }
   // كل شاشة تعيد بناء محتواها كاملًا؛ يُضاف الشريط في أولها بعد كل بناء
   new MutationObserver(function () {
-    var bar = assessBar(), cur = app.firstElementChild;
-    if (!bar || (cur && cur.hasAttribute('data-assess-bar'))) return;
-    app.insertAdjacentHTML('afterbegin', bar);
+    var cur = app.firstElementChild;
+    if (cur && cur.hasAttribute('data-hub-bar')) return;
+    var bar = hubBar();
+    if (bar) app.insertAdjacentHTML('afterbegin', bar);
   }).observe(app, { childList: true });
   document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-assess-go]');
-    if (b) go(b.getAttribute('data-assess-go'));
+    var b = e.target.closest && e.target.closest('[data-hub-go]');
+    if (b) go(b.getAttribute('data-hub-go'));
   });

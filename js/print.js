@@ -10,6 +10,7 @@
     var act = el.getAttribute('data-act');
     var t = currentTeacher();
 
+    if (act === 'theme') { setTheme(uiTheme() === 'modern' ? 'classic' : 'modern'); return; }
     if (act === 'sync') {
       el.disabled = true;
       await syncData();
