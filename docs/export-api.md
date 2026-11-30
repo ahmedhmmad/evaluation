@@ -1,7 +1,7 @@
-# واجهة تصدير الركيزة — العقد (schema_version 1)
+# واجهة تصدير الركيزة — العقد (schema_version 2)
 
 واجهة قراءة فقط تسحب منها أكاديمية سفراء القرآن بيانات طلاب «مدرسة الركيزة» وحضورهم دوريًا (يوميًا أو أسبوعيًا أو شهريًا) أو يدويًا.
-التنفيذ: `supabase/migrations/20261130000000_export_api.sql`، والاختبارات: `supabase/tests/export_api_test.sql`.
+التنفيذ: `supabase/migrations/20261130000000_export_api.sql` ثم `20261130000001_export_hifz.sql`، والاختبارات: `supabase/tests/export_api_test.sql`.
 
 ## 1. الاتصال
 
@@ -64,7 +64,9 @@ curl -s -X POST "$URL/rest/v1/rpc/export_ping" \
 { "ok": true, "server_time": "2026-11-30T09:15:02.118+00:00", "schema_version": 1 }
 ```
 
-### `export_teachers(p_updated_since, p_limit, p_cursor)`
+### `export_teachers(p_updated_since, p_limit, p_cursor)` — المحفّظون فقط
+
+تصدّر هذه الدالة **محفّظي القرآن فقط**: من فئته «محفظون» في بيانات العاملين، ومن كل حصصه في جدول الحصص قرآن. لا يُصدَّر أي معلم مادة ولا إداري.
 
 ```bash
 curl -s -X POST "$URL/rest/v1/rpc/export_teachers" -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
@@ -73,16 +75,17 @@ curl -s -X POST "$URL/rest/v1/rpc/export_teachers" -H "apikey: $ANON" -H "Author
 ```json
 {
   "items": [
-    { "id": "6c1f…", "full_name": "أحمد سالم", "phone": "00966501234567", "gender": null,
+    { "id": "6c1f…", "full_name": "الشيخ أحمد سالم", "phone": "00966501234567", "gender": null,
       "active": true, "updated_at": "2026-11-29T07:40:11+00:00", "deleted": false },
-    { "id": "9e02…", "full_name": "معلم سابق", "phone": null, "gender": null,
+    { "id": "9e02…", "full_name": "محفّظ سابق", "phone": null, "gender": null,
       "active": false, "updated_at": "2026-11-20T10:00:00+00:00", "deleted": true }
   ],
   "next_cursor": null, "has_more": false, "server_time": "…", "schema_version": 1
 }
 ```
-- **`active`:** حساب المعلم ظاهر في الموقع، وهو مربي شعبة واحدة على الأقل.
-- **`phone`:** من بطاقة الموظف، فإن لم يوجد يُصدَّر `null`، وعندها تطابق سفراء بالاسم وتعرض الحالة للمراجعة.
+- **`active`:** حساب المحفّظ ظاهر في الموقع، وهو ما زال محفّظًا، وله حلقة واحدة على الأقل، أي حصة قرآن في الجدول.
+- **من خرج من فئة المحفّظين:** يبقى في التصدير بـ`active: false`، ولا يختفي.
+- **`phone`:** واتساب الموظف من بيانات العاملين، فإن لم يوجد يُصدَّر `null`، وعندها تطابق سفراء بالاسم وتعرض الحالة للمراجعة.
 - **`gender`:** لا يُحفظ حاليًا للموظفين، فيُصدَّر `null`.
 
 ### `export_programs(p_updated_since, p_limit, p_cursor)`
@@ -92,18 +95,28 @@ curl -s -X POST "$URL/rest/v1/rpc/export_teachers" -H "apikey: $ANON" -H "Author
   "items": [{
     "id": "5a6b0c1e-0000-4000-8000-000000000001", "kind": "course", "name": "قراءة عربية",
     "sections": [
-      { "id": "b71e…", "name": "الأول أ", "teacher_id": "6c1f…", "days": null, "start_time": null, "end_time": null,
+      { "id": "b71e…", "name": "الأول أ", "teacher_id": null, "days": null, "start_time": null, "end_time": null,
         "active": true, "deleted": false },
       { "id": "c03a…", "name": "الثاني ج", "teacher_id": null, "days": null, "start_time": null, "end_time": null,
         "active": false, "deleted": true }
     ],
     "updated_at": "2026-11-28T12:00:00+00:00", "deleted": false
+  }, {
+    "id": "5a6b0c1e-0000-4000-8000-000000000002", "kind": "hifz_circle", "name": "تحفيظ القرآن الكريم",
+    "sections": [
+      { "id": "4d9a…", "name": "الأول أ", "teacher_id": "6c1f…", "days": ["sun", "tue"], "start_time": null, "end_time": null,
+        "active": true, "deleted": false }
+    ],
+    "updated_at": "2026-11-29T07:00:00+00:00", "deleted": false
   }],
   "next_cursor": null, "has_more": false, "server_time": "…", "schema_version": 1
 }
 ```
-- **`kind`:** `course` أو `hifz_circle`. حلقات التحفيظ ستُضاف برامج جديدة بالشكل نفسه.
-- **`days` و`start_time` و`end_time`:** غير محفوظة في الموقع حاليًا، فتُصدَّر `null`.
+- **البرنامجان:** «قراءة عربية» (`course`) شعبه هي شعب المدرسة، و«تحفيظ القرآن الكريم» (`hifz_circle`) له حلقة لكل شعبة. معرّف الحلقة ثابت ومشتق من معرّف الشعبة، فلا يتغيّر بإعادة تسميتها.
+- **محفّظ الحلقة `teacher_id`:** صاحب أكثر حصص القرآن في الشعبة في جدول الحصص، ويُطابَق مع `export_teachers`. الحلقة بلا حصص قرآن تكون `active: false`.
+- **`days`:** أيام حصص القرآن، من `sun` إلى `sat`.
+- **`teacher_id` في شعب «قراءة عربية»:** دائمًا `null`، لأن معلمي المواد ومربّي الفصول لا يُصدَّرون.
+- **`start_time` و`end_time`:** غير محفوظة لكل حصة في الموقع حاليًا، فتُصدَّر `null`.
 - **`updated_at` للبرنامج:** يتغيّر مع أي تغيير في شعبه.
 
 ### `export_students(p_updated_since, p_limit, p_cursor)`
@@ -125,9 +138,11 @@ curl -s -X POST "$URL/rest/v1/rpc/export_students" -H "apikey: $ANON" -H "Author
     { "id": "e1…", "program_id": "5a6b…0001", "section_id": "b71e…", "status": "transferred",
       "enrolled_at": "2026-09-01T06:00:00+00:00", "ended_at": "2026-11-10T08:12:00+00:00", "reason": "نقل إلى الأول ب" },
     { "id": "e2…", "program_id": "5a6b…0001", "section_id": "d44f…", "status": "active",
-      "enrolled_at": "2026-11-10T08:12:00+00:00", "ended_at": null, "reason": null }
+      "enrolled_at": "2026-11-10T08:12:00+00:00", "ended_at": null, "reason": null },
+    { "id": "h1…", "program_id": "5a6b…0002", "section_id": "4d9a…", "status": "transferred", "…": "…" },
+    { "id": "h2…", "program_id": "5a6b…0002", "section_id": "9b07…", "status": "active", "…": "…" }
   ],
-  "extra": { "registration_status": "final", "guardian_relation": "أب" },
+  "extra": { "registration_status": "final", "guardian_relation": "أب", "memorizes_quran": true, "quran_parts": 3 },
   "updated_at": "2026-11-10T08:12:00+00:00", "deleted": false, "deleted_at": null, "delete_reason": null, "merged_into": null
 }
 ```
@@ -156,6 +171,8 @@ curl -s -X POST "$URL/rest/v1/rpc/export_students" -H "apikey: $ANON" -H "Author
 ```
 
 - **`enrollments[].status`:** `active` أو `withdrawn` أو `expelled` أو `completed` أو `transferred`. القيمة `completed` محجوزة، فلا يوجد في الموقع إكمال برنامج حاليًا.
+- **التسجيلان:** الطالب المسجَّل في شعبة له تسجيلان، واحد في الشعبة («قراءة عربية») وآخر في حلقتها (التحفيظ)، ويتغيّران معًا عند النقل أو الفصل أو الانسحاب.
+- **`extra.memorizes_quran` و`extra.quran_parts`:** ما ذكره ولي الأمر في استمارة التسجيل عن حفظ الطفل.
 - **النقل:** لا يُكتب فوق التسجيل، بل يُغلق التسجيل القديم بـ`transferred` ويُفتح تسجيل جديد.
 - **إلغاء الفصل:** يعيد الطالب تسجيلًا مبدئيًا، ويظهر له تسجيل جديد حين يُعتمد في شعبة.
 - **الاسترجاع:** غير متاح في الركيزة. إن أُعيد إدخال طالب محذوف فهو سجل جديد بمعرّف جديد، وعلى سفراء أن تطابقه بالهوية أو الجوال وتعرضه للمراجعة. الحدث `restored` محجوز في العقد.
@@ -187,7 +204,7 @@ curl -s -X POST "$URL/rest/v1/rpc/export_attendance_daily" -H "apikey: $ANON" -H
 
 ### `export_student_changes(p_since_seq, p_limit)`
 
-سجل أحداث مرتّب بـ`seq` تصاعديًا، لا يتكرر فيه حدث ولا يُفوَّت. احفظ `last_seq` ومرّره في الطلب التالي.
+سجل أحداث مرتّب بـ`seq` تصاعديًا، وأحداث التسجيل تحمل `program_id`، فالنقل والفصل يكتبان حدثًا لكل برنامج. لا يتكرر فيه حدث ولا يُفوَّت. احفظ `last_seq` ومرّره في الطلب التالي.
 
 ```bash
 curl -s -X POST "$URL/rest/v1/rpc/export_student_changes" -H "apikey: $ANON" -H "Authorization: Bearer $ANON" \
@@ -235,3 +252,4 @@ curl -s -X POST "$URL/rest/v1/rpc/export_student_changes" -H "apikey: $ANON" -H 
 | schema_version | التغيير |
 |---|---|
 | 1 | الإصدار الأول |
+| 2 | برنامج «تحفيظ القرآن الكريم» بحلقاته، و`export_teachers` للمحفّظين فقط، وإخفاء `teacher_id` في شعب «قراءة عربية»، وإضافة `extra.memorizes_quran` و`extra.quran_parts`، وإضافة `program_id` في أحداث التسجيل |

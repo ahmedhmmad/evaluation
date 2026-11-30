@@ -1,4 +1,4 @@
--- اختبارات واجهة التصدير (supabase/migrations/20261130000000_export_api.sql).
+-- اختبارات واجهة التصدير (supabase/migrations/20261130000000_export_api.sql ثم 20261130000001_export_hifz.sql).
 -- تُشغَّل كاملة في محرر SQL في Supabase بعد تشغيل الـmigration. كلها داخل معاملة تُلغى في آخرها: لا تبقى أي بيانات.
 -- النجاح: تظهر رسالة «كل الاختبارات نجحت». الفشل: يتوقف عند أول اختبار فاشل ويذكر اسمه.
 
@@ -58,13 +58,24 @@ select pg_temp.ok(not has_table_privilege('anon', 'public.students', 'select'), 
 
 -- ── بيانات الاختبار ──
 select pg_temp.use_key('test-full');
+-- محفّظ ومعلم مادة، وحصص للشعبة: قرآن مع المحفّظ (الأحد والثلاثاء) ورياضيات مع المعلم
+insert into public.teachers (id, name, category, whatsapp) values
+  ('00000000-0000-4000-8000-0000000000b1', 'محفّظ اختبار', 'محفظون', '0561112222'),
+  ('00000000-0000-4000-8000-0000000000b2', 'معلم اختبار', 'هيئة تدريس', '0563334444');
+insert into public.timetable_sessions (day, period, class_name, teacher_id, subject) values
+  (0, 1, 'T-شعبة-أ', '00000000-0000-4000-8000-0000000000b1', 'قرآن'),
+  (2, 1, 'T-شعبة-أ', '00000000-0000-4000-8000-0000000000b1', 'قرآن'),
+  (1, 2, 'T-شعبة-أ', '00000000-0000-4000-8000-0000000000b2', 'رياضيات');
 insert into public.students (id, full_name, national_id, phone, whatsapp, gender, guardian_name, status, class_name) values
   ('00000000-0000-4000-8000-000000000001', 'طالب اختبار 1', 'T-NID-1', '0501111111', '0551111111', 'ذكر', 'ولي 1', 'final', 'T-شعبة-أ'),
   ('00000000-0000-4000-8000-000000000002', 'طالب اختبار 2', 'T-NID-2', '0502222222', '', 'ذكر', 'ولي 2', 'final', 'T-شعبة-أ'),
   ('00000000-0000-4000-8000-000000000003', 'طالب اختبار 3', 'T-NID-3', '0503333333', '', 'ذكر', 'ولي 3', 'final', 'T-شعبة-أ'),
   ('00000000-0000-4000-8000-000000000004', 'طالب مبدئي', 'T-NID-4', '0504444444', '', 'ذكر', 'ولي 4', 'pending', '');
 
-select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001' and status = 'active') = 1, 'التسجيل يُفتح للنهائي');
+select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001' and status = 'active') = 2, 'تسجيلان للنهائي: الشعبة وحلقتها');
+select pg_temp.ok(exists (select 1 from export.enrollments e join export.sections s on s.id = e.section_id
+                          where e.student_id = '00000000-0000-4000-8000-000000000001' and e.program_id = '5a6b0c1e-0000-4000-8000-000000000002'
+                            and s.teacher_id = '00000000-0000-4000-8000-0000000000b1' and s.days = array['sun', 'tue'] and s.active), 'الحلقة بمحفّظها وأيامها');
 select pg_temp.ok(not exists (select 1 from export.enrollments where student_id = '00000000-0000-4000-8000-000000000004'), 'المبدئي لا يُسجَّل');
 select pg_temp.ok(exists (select 1 from export.student_changes where student_id = '00000000-0000-4000-8000-000000000001' and event = 'created'), 'حدث created');
 select pg_temp.ok((export.student_json('00000000-0000-4000-8000-000000000001') ->> 'guardian_phone') = '00966501111111'
@@ -96,7 +107,7 @@ select pg_temp.ok(exists (select 1 from export.student_changes where student_id 
 
 -- ── 4. النقل: يُغلق القديم ويُفتح جديد ──
 update public.students set class_name = 'T-شعبة-ب' where id = '00000000-0000-4000-8000-000000000001';
-select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001') = 2, 'تسجيلان بعد النقل');
+select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001') = 4, 'أربعة تسجيلات بعد النقل (برنامجان)');
 select pg_temp.ok(exists (select 1 from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001' and status = 'transferred' and ended_at is not null and reason is not null), 'القديم transferred');
 select pg_temp.ok(exists (select 1 from export.enrollments e join export.sections s on s.id = e.section_id
                           where e.student_id = '00000000-0000-4000-8000-000000000001' and e.status = 'active' and s.name = 'T-شعبة-ب'), 'الجديد active في الشعبة الجديدة');
@@ -106,11 +117,13 @@ select pg_temp.ok(exists (select 1 from export.student_changes where student_id 
 do $$ declare sid uuid := (select section_id from export.section_names where name = 'T-شعبة-ب');
 begin
   perform export.sync_sections(null, jsonb_build_object('list',
-    (select jsonb_agg(jsonb_build_object('name', case when s.name = 'T-شعبة-ب' then 'T-شعبة-ب2' else s.name end)) from export.sections s where s.deleted_at is null)));
+    (select jsonb_agg(jsonb_build_object('name', case when s.name = 'T-شعبة-ب' then 'T-شعبة-ب2' else s.name end)) from export.sections s where s.deleted_at is null and s.program_id = '5a6b0c1e-0000-4000-8000-000000000001')));
+  perform pg_temp.ok(not exists (select 1 from export.sections where program_id = '5a6b0c1e-0000-4000-8000-000000000002' and deleted_at is not null
+                                   and id = export.hifz_id(sid)), 'حفظ الفصول لا يحذف الحلقات');
   perform pg_temp.ok((select section_id from export.section_names where name = 'T-شعبة-ب2') = sid, 'إعادة التسمية تحفظ المعرّف');
 end $$;
 update public.students set class_name = 'T-شعبة-ب2' where id = '00000000-0000-4000-8000-000000000001';
-select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001') = 2, 'الاسم الجديد للشعبة نفسها ليس نقلًا');
+select pg_temp.ok((select count(*) from export.enrollments where student_id = '00000000-0000-4000-8000-000000000001') = 4, 'الاسم الجديد للشعبة نفسها ليس نقلًا');
 
 -- ── 5. الطرد: تغيير حالة التسجيل لا حذف (كما يفعل expel_student) ──
 insert into public.attendance (student_id, day, status, class_name) values
@@ -173,9 +186,18 @@ begin
   perform pg_temp.ok((b -> 'items' -> 0 ->> 'seq')::bigint > (a ->> 'last_seq')::bigint, 'يُكمل بعد last_seq');
 end $$;
 
--- ── 10. البرامج ──
-select pg_temp.ok((select x ->> 'kind' = 'course' and x ->> 'name' = 'قراءة عربية' and jsonb_array_length(x -> 'sections') > 0
-                   from jsonb_array_elements(public.export_programs() -> 'items') x limit 1), 'برنامج «قراءة عربية» وشعبه');
+-- ── 10. البرامج والمحفّظون ──
+do $$ declare a jsonb := public.export_programs() -> 'items'; t jsonb := public.export_teachers(null, 1000, null) -> 'items';
+begin
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(a) x where x ->> 'kind' = 'course' and x ->> 'name' = 'قراءة عربية'
+                             and not exists (select 1 from jsonb_array_elements(x -> 'sections') s where s ->> 'teacher_id' is not null)), '«قراءة عربية» بلا مربي فصل');
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(a) x, jsonb_array_elements(x -> 'sections') s
+                             where x ->> 'kind' = 'hifz_circle' and s ->> 'teacher_id' = '00000000-0000-4000-8000-0000000000b1'), 'برنامج التحفيظ بحلقة المحفّظ');
+  perform pg_temp.ok(exists (select 1 from jsonb_array_elements(t) x where x ->> 'id' = '00000000-0000-4000-8000-0000000000b1'
+                             and (x ->> 'active')::boolean and x ->> 'phone' = '00966561112222'), 'المحفّظ مُصدَّر ونشط بجواله');
+  perform pg_temp.ok(not exists (select 1 from jsonb_array_elements(t) x where x ->> 'id' = '00000000-0000-4000-8000-0000000000b2'), 'معلم المادة غير مُصدَّر');
+  perform pg_temp.ok((public.export_ping() ->> 'schema_version')::int = 2, 'schema_version = 2');
+end $$;
 
 select pg_temp.ok((select count(*) from export.trigger_errors where at = now()) = 0, 'لا أخطاء في الحراس أثناء الاختبار');
 

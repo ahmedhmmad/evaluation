@@ -2,8 +2,8 @@
   /* ---------- التكامل: مفاتيح واجهة التصدير (أكاديمية سفراء القرآن) — للمدير العام فقط ----------
      القاعدة: supabase/migrations/20261130000000_export_api.sql، والعقد: docs/export-api.md.
      المفتاح يُعرض مرة واحدة عند توليده؛ القاعدة لا تحفظ إلا بصمته. */
-  var INT_SCOPES = [['students', 'الطلاب'], ['attendance', 'الحضور'], ['changes', 'سجل التغييرات'], ['programs', 'البرامج والشعب'], ['teachers', 'المعلمون']];
-  var INT_FN = { ping: 'فحص الاتصال', teachers: 'المعلمون', programs: 'البرامج والشعب', students: 'الطلاب', attendance_daily: 'الحضور', student_changes: 'سجل التغييرات' };
+  var INT_SCOPES = [['students', 'الطلاب'], ['attendance', 'الحضور'], ['changes', 'سجل التغييرات'], ['programs', 'البرامج والشعب'], ['teachers', 'المحفّظون']];
+  var INT_FN = { ping: 'فحص الاتصال', teachers: 'المحفّظون', programs: 'البرامج والشعب', students: 'الطلاب', attendance_daily: 'الحضور', student_changes: 'سجل التغييرات' };
   var intState = { data: null, loading: false, missing: false, fresh: null };
 
   async function loadIntegrations() {
