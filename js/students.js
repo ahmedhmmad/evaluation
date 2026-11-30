@@ -36,11 +36,13 @@
     ['conduct', 'توقيع مدونة السلوك']
   ];
 
-  var ST_STATUS = { pending: 'تسجيل مبدئي', reserve: 'احتياط', final: 'تسجيل نهائي', dropped: 'منقطع' };
+  var ST_STATUS = { pending: 'تسجيل مبدئي', reserve: 'احتياط', final: 'تسجيل نهائي', dropped: 'منقطع', expelled: 'مفصول' };
 
-  function stStatus(x) { return x.status === 'final' ? 'final' : x.status === 'reserve' ? 'reserve' : x.status === 'dropped' ? 'dropped' : 'pending'; }
+  function stStatus(x) { return x.status === 'final' ? 'final' : x.status === 'reserve' ? 'reserve' : x.status === 'dropped' ? 'dropped' : x.status === 'expelled' ? 'expelled' : 'pending'; }
   // المنقطع: خارج كشوف الحضور والباصات وعدد الشعبة، ولا يعود إلا بقرار المدير العام بعد تنبيه ولي الأمر وتوقيعه إقرار الالتزام
   function isDropped(x) { return !!x && stStatus(x) === 'dropped'; }
+  // المفصول نهائيًا (supabase/student_expulsion.sql): خارج الشعبة والباص والحضور كالمنقطع، ولا يعود إلا بإلغاء القرار من المدير العام
+  function isExpelled(x) { return !!x && stStatus(x) === 'expelled'; }
 
   // في المدرسة: المسجَّل نهائيًا، ومن هو احتياط (يُعامَل معاملته حتى يُبَتّ في أمره)
   function enrolled(x) { var st = stStatus(x); return st === 'final' || st === 'reserve'; }
@@ -49,7 +51,7 @@
   function rsvMark(x) { return isReserve(x) ? '<span class="rsv" title="احتياط">*</span>' : ''; }
   function rsvText(x) { return isReserve(x) ? ' *' : ''; }
 
-  function stBadge(st) { return st === 'final' ? 'published' : st === 'reserve' ? 'part' : st === 'dropped' ? 'unpaid' : 'edit'; }
+  function stBadge(st) { return st === 'final' ? 'published' : st === 'reserve' ? 'part' : st === 'dropped' || st === 'expelled' ? 'unpaid' : 'edit'; }
 
   function stField(k) {
     for (var i = 0; i < IMPORT_FIELDS.length; i++) if (IMPORT_FIELDS[i].k === k) return IMPORT_FIELDS[i];
@@ -268,8 +270,8 @@
   function filteredStudents() {
     var q = norm(ui.stSearch), cls = ui.stClass, flag = ST_FLAGS[ui.stFlag], groupOf = flag ? transportGroupOf() : null;
     return S.students.filter(function (x) {
-      // «الكل» يخفي المنقطعين، إلا عند البحث فيظهرون مع غيرهم
-      if (ui.stStatus ? stStatus(x) !== ui.stStatus : (isDropped(x) && !q)) return false;
+      // «الكل» يخفي المنقطعين والمفصولين، إلا عند البحث فيظهرون مع غيرهم
+      if (ui.stStatus ? stStatus(x) !== ui.stStatus : ((isDropped(x) || isExpelled(x)) && !q)) return false;
       if (cls === '-' ? x.class_name : cls && x.class_name !== cls) return false;
       if (flag && !flag.test(x, groupOf)) return false;
       return !q || norm(x.full_name).indexOf(q) > -1 || String(x.national_id || '').indexOf(latinDigits(ui.stSearch)) > -1;
@@ -289,7 +291,7 @@
     var LIMIT = 300, rowNo = 0;
     var rows = shown.slice(0, LIMIT).map(function (x) {
       var st = stStatus(x);
-      return '<tr><td>' + (++rowNo) + '</td><td>' + (st === 'dropped' ? '<b style="background:#fde2e2;color:#b42318;padding:0 .3em;border-radius:4px">' + esc(x.full_name) + '</b> <span class="badge unpaid">منقطع</span>' : '<b>' + esc(x.full_name) + '</b>') + rsvMark(x) + '</td>' +
+      return '<tr><td>' + (++rowNo) + '</td><td>' + (st === 'dropped' || st === 'expelled' ? '<b style="background:#fde2e2;color:#b42318;padding:0 .3em;border-radius:4px">' + esc(x.full_name) + '</b> <span class="badge unpaid">' + ST_STATUS[st] + '</span>' : '<b>' + esc(x.full_name) + '</b>') + rsvMark(x) + '</td>' +
         '<td dir="ltr" style="text-align:right">' + esc(x.national_id || '—') + (idCount[x.national_id] > 1 ? ' <span class="badge unpaid" dir="rtl">مكرر</span>' : '') + '</td>' +
         '<td><span class="badge ' + stBadge(st) + '">' + ST_STATUS[st] + '</span>' + ((x.details || {}).scan ? ' <span class="badge part">مصوّرة</span>' : '') + '</td>' +
         '<td>' + (st === 'final'
@@ -443,6 +445,15 @@
       '</div></div>';
   }
 
+  // صندوق المفصول نهائيًا أعلى نموذجه: متى فُصل ولماذا. الفصل وإلغاؤه من «شئون الطلاب ← الفصل»
+  function expelBoxHtml(st) {
+    if (!isExpelled(st)) return '';
+    var d = (st.details || {}).expulsion || {};
+    return '<div class="card" style="border:1.5px solid var(--red);background:var(--red-soft);margin:8px 0">' +
+      '<p style="margin:0 0 6px"><b>مفصول فصلًا نهائيًا</b>' + (d.from ? ' اعتبارًا من ' + dmy(String(d.from).slice(0, 10)) : '') + (d.by ? ' — بقرار ' + esc(d.by) : '') + (d.reason ? '. السبب: ' + esc(d.reason) : '') + '.</p>' +
+      '<p class="hint" style="margin:0">ليست له أي صفة في المدرسة: لا شعبة' + (d.cls ? ' (كان في ' + esc(d.cls) + ')' : '') + '، ولا باص' + (d.bus && findGroup(d.bus) ? ' (كان في ' + esc(findGroup(d.bus).assembly_point) + ')' : '') + '، ولا حضور ولا رسوم، ولا يُعدّ في الطلاب. يُلغى القرار من «شئون الطلاب ← الفصل» (للمدير العام فقط)، فيعود تسجيلًا مبدئيًا يُراجَع ويُعتمد من جديد.</p></div>';
+  }
+
   var pendingPledge = null;
   function buildPledgeSheet(x) {
     var d = (x.details || {}).dropout || {};
@@ -478,7 +489,7 @@
       (final ? '' : '<p class="hint">راجع البيانات مع المستندات الأصلية وصحّح ما يلزم، ثم اختر الشعبة واعتمد التسجيل النهائي. يمكنك الحفظ والعودة لاحقًا.</p>') +
       (st && st.details && st.details.scan ? '<p class="formhint" style="margin:8px 0">أُدخل هذا السجل من استمارة مصوّرة (' + esc(st.details.scan.file || '') + (st.details.scan.model ? ' · قرأها ' + esc(st.details.scan.model) : '') + ') ولم يُراجَع بعد. طابق كل خانة مع الورقة، وخصوصًا الحقول المعلَّمة «قراءة غير مؤكدة»' +
         ((st.details.scan.unsure || []).length ? ' (' + st.details.scan.unsure.length + ')' : '') + '.</p>' : '') +
-      dropoutBoxHtml(st) + originalAnswersHtml(st) + siblingBoxHtml(st) +
+      dropoutBoxHtml(st) + expelBoxHtml(st) + originalAnswersHtml(st) + siblingBoxHtml(st) +
       '<div class="grid2" style="margin-top:4px">' + ST_FIELDS.map(function (f) { return studentFieldHtml(f, st); }).join('') + '</div>' + suggestionListsHtml() +
       (S.transportMissing ? '' :
         '<h2 style="margin-top:20px">المواصلات</h2>' +
@@ -503,7 +514,7 @@
       '<label class="field" for="sf-docnote" style="margin-top:8px">مستندات أخرى أو ملاحظات</label>' +
       '<input type="text" id="sf-docnote" value="' + esc((st && st.documents_note) || '') + '">' +
       '<div class="actions">' +
-        (isDropped(st)
+        (isDropped(st) || isExpelled(st)
           ? '<button type="submit" class="btn primary" data-mode="edit" formnovalidate>حفظ التعديلات</button>'
           : final
           ? '<button type="submit" class="btn primary" data-mode="edit" formnovalidate>حفظ التعديلات</button>' +
@@ -836,7 +847,7 @@
       app.innerHTML = tabs('students') + siblingFixHtml();
       return;
     }
-    var counts = {}, byStatus = { pending: 0, reserve: 0, final: 0, dropped: 0 };
+    var counts = {}, byStatus = { pending: 0, reserve: 0, final: 0, dropped: 0, expelled: 0 };
     S.students.forEach(function (x) { counts[x.class_name || ''] = (counts[x.class_name || ''] || 0) + 1; byStatus[stStatus(x)]++; });
     var opt = function (value, label, current) { return '<option value="' + esc(value) + '"' + (current === value ? ' selected' : '') + '>' + label + '</option>'; };
 
@@ -852,7 +863,7 @@
           '<input type="file" id="imp-file" accept=".xlsx,.xls,.csv" hidden>' +
           '<button type="button" class="btn" data-sibfixopen>تصحيح عدد الأبناء في المركز</button>' : '')) +
         '</div>') +
-      '<nav class="pills no-print" aria-label="حالة التسجيل">' + [['pending', 'تسجيل مبدئي', byStatus.pending], ['reserve', 'احتياط', byStatus.reserve], ['final', 'تسجيل نهائي', byStatus.final], ['dropped', 'منقطع', byStatus.dropped], ['', 'الكل', S.students.length - byStatus.dropped]].map(function (p) {
+      '<nav class="pills no-print" aria-label="حالة التسجيل">' + [['pending', 'تسجيل مبدئي', byStatus.pending], ['reserve', 'احتياط', byStatus.reserve], ['final', 'تسجيل نهائي', byStatus.final], ['dropped', 'منقطع', byStatus.dropped]].concat(byStatus.expelled ? [['expelled', 'مفصول', byStatus.expelled]] : [], [['', 'الكل', S.students.length - byStatus.dropped - byStatus.expelled]]).map(function (p) {
         return '<button type="button" data-ststatus="' + p[0] + '"' + (ui.stStatus === p[0] ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"') + '>' + p[1] + ' <b>' + p[2] + '</b></button>';
       }).join('') + '</nav>' +
       '<div class="card"><div class="toolbar">' +
@@ -1247,7 +1258,7 @@
     }
 
     // الباصات للمسجَّلين نهائيًا فقط: لغيرهم يُحفظ الباص المختار في السجل حتى اعتماد التسجيل النهائي
-    var willBeFinal = ['final', 'reserve', 'dropped'].indexOf(data.status || (st && st.status)) > -1, pickNow = document.getElementById('sf-transport');
+    var willBeFinal = ['final', 'reserve', 'dropped', 'expelled'].indexOf(data.status || (st && st.status)) > -1, pickNow = document.getElementById('sf-transport');
     if (pickNow) {
       if (willBeFinal) delete data.details.bus_wish;
       else data.details.bus_wish = pickNow.value || '';

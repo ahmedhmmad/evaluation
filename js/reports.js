@@ -3,7 +3,7 @@
      يختار المستخدم من يشملهم التقرير، وشروطًا على أي حقل (الصف، الجنس، لديه كتب…)، ومتغيرًا أو اثنين للإحصائية،
      وأعمدة الكشف. يُطبع (PDF) ويُصدَّر (Excel) بما يظهر على الشاشة */
 
-  var REP_SCOPES = { enrolled: 'المسجَّلون (نهائي واحتياط)', final: 'التسجيل النهائي', reserve: 'الاحتياط', pending: 'التسجيل المبدئي', dropped: 'المنقطعون', all: 'كل الطلاب', bus: 'المضافون إلى باص' };
+  var REP_SCOPES = { enrolled: 'المسجَّلون (نهائي واحتياط)', final: 'التسجيل النهائي', reserve: 'الاحتياط', pending: 'التسجيل المبدئي', dropped: 'المنقطعون', expelled: 'المفصولون', all: 'كل الطلاب', bus: 'المضافون إلى باص' };
 
   // متغيرات دفع المواصلات تُحسب لشهر المواصلات المختار (ui.tMonth، المشترك مع شاشة المواصلات)
   var REP_TPAY = ['_tpay', '_tdue', '_tpaid', '_tleft', '_treceipt', '_tpaidon', '_tmethod', '_tref'];
@@ -139,7 +139,7 @@
         var m = memberOf(x.id);
         return !!m && !!findGroup(m.group_id) && enrolled(x) && (owesThisMonth(m) || subscribedIn(m, ui.tMonth));
       }
-      return r.scope === 'all' ? !isDropped(x) : (r.scope === 'enrolled' ? enrolled(x) : st === r.scope);
+      return r.scope === 'all' ? !isDropped(x) && !isExpelled(x) : (r.scope === 'enrolled' ? enrolled(x) : st === r.scope);
     });
   }
 

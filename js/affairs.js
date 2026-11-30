@@ -39,7 +39,7 @@
     if (location.hash === '#/affairs/collect') { app.innerHTML = '<h1 class="page-title" style="margin:0 0 12px">إدارة شئون الطلاب — جمع بيانات الشعب</h1>' + fcScreen(); return; }
     if (location.hash === '#/affairs/lists') { app.innerHTML = '<h1 class="page-title" style="margin:0 0 12px">إدارة شئون الطلاب — قوائم الطلاب</h1>' + slScreen(); return; }
     if (S.stLeaves == null && !S.stLeavesLoading) { S.stLeavesLoading = true; loadStLeaves().then(function () { S.stLeavesLoading = false; if (/^#\/affairs/.test(location.hash)) render(); }); }
-    if (location.hash === '#/affairs/suspend') { app.innerHTML = '<h1 class="page-title" style="margin:0 0 12px">إدارة شئون الطلاب — الفصل المؤقت التأديبي</h1>' + spScreen(); return; }
+    if (spHash()) { spUi().perm = location.hash === '#/affairs/expel'; app.innerHTML = '<h1 class="page-title" style="margin:0 0 12px">إدارة شئون الطلاب — ' + (spUi().perm ? 'الفصل النهائي' : 'الفصل المؤقت التأديبي') + '</h1>' + spScreen(); return; }
     var cur = afCurrent();
     if (location.hash !== '#/affairs' && !cur) return go('#/affairs');
     app.innerHTML = '<h1 class="page-title" style="margin:0 0 12px">إدارة شئون الطلاب</h1>' + (cur ? (afView() === 'file' ? afFileScreen(cur) : afView() === 'warning' ? afWarnScreen(cur) : afView() === 'consent' ? afConsentScreen(cur) : afAbsenceScreen(cur)) : afListHtml());
@@ -47,12 +47,25 @@
 
   /* ----- الفصل المؤقت التأديبي -----
      فترة فصل لطالب أو أكثر (supabase/student_suspensions.sql): سجل في student_leaves نوعه suspension.
-     أيامه تُحفظ «مأذون» تلقائيًا كالإجازة فلا تُحتسب غيابًا، وتظهر في الكشوف «ف». يضيفه ويحذفه المدير العام والمسجِّل */
-  function spUi() { return ui.sp || (ui.sp = { q: '', sids: [], from: '', to: '', reason: '', all: false, send: false, text: '' }); }
+     أيامه تُحفظ «مأذون» تلقائيًا كالإجازة فلا تُحتسب غيابًا، وتظهر في الكشوف «ف». يضيفه ويحذفه المدير العام والمسجِّل.
+     والفصل النهائي (perm) من الشاشة نفسها: expel_student في supabase/student_expulsion.sql يحوّل الحالة إلى «مفصول»
+     فيخرج الطالب من شعبته وباصه والحضور وكل القيود؛ يضيفه المدير العام والمسجِّل، ويلغيه المدير العام فقط */
+  function spHash() { return location.hash === '#/affairs/suspend' || location.hash === '#/affairs/expel'; }
+  function spUi() { return ui.sp || (ui.sp = { q: '', sids: [], from: '', to: '', reason: '', all: false, send: false, text: '', perm: false }); }
+  var SPX_TPL = 'السلام عليكم ورحمة الله وبركاته،\nولي أمر الطالب/ة {الاسم} المحترم،\nنحيطكم علمًا بأنه تقرر فصل ابنكم/ابنتكم فصلًا نهائيًا من الأكاديمية اعتبارًا من {من} بسبب {السبب}.\nيُرجى مراجعة إدارة الأكاديمية لاستلام قرار الفصل.\n{الأكاديمية}';
+  var SPX_WARN = 'الفصل النهائي يحوّل حالة الطالب إلى «مفصول»: يخرج من شعبته وباصه (يُحذف اشتراكه في المواصلات) ومن كشوف الحضور وعدد الطلاب، ولا تُطلب منه رسوم بعده، ويُحذف ما سُجِّل له في الحضور من تاريخ الفصل فما بعده. لا يُلغى إلا بقرار من المدير العام.';
+  // بعد expel_student: حالة الطالب في الصفحة كما صارت في القاعدة
+  function spExpelLocal(sid, details) {
+    var x = findStudent(sid);
+    if (x) { x.status = 'expelled'; x.class_name = ''; x.finalized_at = null; x.details = details || x.details; }
+    S.tMembers = (S.tMembers || []).filter(function (m) { return m.student_id !== sid; });
+    S.attDay = {};
+    if (ui.af) ui.af.rows = null;
+  }
   var SP_TPL = 'السلام عليكم ورحمة الله وبركاته،\nولي أمر الطالب/ة {الاسم} المحترم،\nنحيطكم علمًا بأنه تقرر فصل ابنكم/ابنتكم فصلًا مؤقتًا من {من} إلى {إلى} بسبب {السبب}.\nيُرجى مراجعة إدارة الأكاديمية.\n{الأكاديمية}';
   function spMsg(u, from, to) {
-    var t = (typeof waTpl === 'function' && waTpl('suspension')) || null;
-    return (t ? t.body : SP_TPL).replace(/\{من\}/g, dmy(from)).replace(/\{إلى\}/g, dmy(to)).replace(/\{السبب\}/g, u.reason.trim() || '…');
+    var t = !u.perm && (typeof waTpl === 'function' && waTpl('suspension')) || null;
+    return (t ? t.body : u.perm ? SPX_TPL : SP_TPL).replace(/\{من\}/g, dmy(from)).replace(/\{إلى\}/g, dmy(to)).replace(/\{السبب\}/g, u.reason.trim() || '…');
   }
   // كتاب قرار الفصل المؤقت لولي الأمر
   var pendingSp = null;
@@ -64,6 +77,7 @@
   }
   function addDaysISO(d, n) { var t = new Date(d + 'T12:00:00'); t.setDate(t.getDate() + n); return t.toISOString().slice(0, 10); }
   function buildSpSheet(id) {
+    if (String(id).slice(0, 2) === 'x:') return buildExpSheet(String(id).slice(2));
     var l = (S.stLeaves || []).filter(function (q) { return q.id === id; })[0], x = l && findStudent(l.student_id);
     if (!l || !x) { sheet.className = 'ps'; sheet.innerHTML = '<p>لا بيانات.</p>'; return; }
     var n = spDays(l.from_day, l.to_day), g = x.guardian_name || (x.details && x.details.guardian_name) || '';
@@ -74,6 +88,22 @@
       '<p style="margin:0 0 .8em">المحترم/ة،</p><p style="margin:0 0 .8em">تحية طيبة وبعد،</p>' +
       '<p style="margin:0 0 .6em;line-height:1.9">نحيطكم علمًا بأنه تقرر فصل ابنكم/ابنتكم المذكور/ة أعلاه فصلًا مؤقتًا لمدة ' + (n === 1 ? 'يوم واحد' : n === 2 ? 'يومين' : n + (n <= 10 ? ' أيام' : ' يومًا')) + '، من يوم ' + esc(dayName(l.from_day)) + ' ' + dmy(l.from_day) + ' إلى يوم ' + esc(dayName(l.to_day)) + ' ' + dmy(l.to_day) + '، وذلك بسبب: <b>' + esc(l.reason) + '</b>.</p>' +
       '<p style="margin:0 0 .6em;line-height:1.9">ويعود الطالب/ة إلى الدوام بعد انتهاء مدة الفصل، ونرجو مراجعة إدارة الأكاديمية ومتابعة سلوك ابنكم/ابنتكم حرصًا على مصلحته/ا.</p>' +
+      '<p style="margin:.8em 0 0">وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>' +
+      reportSigns([[principalTitle(), principalName()], ['ولي الأمر (إقرار بالاستلام)', g]]);
+    fitSheet();
+  }
+  // كتاب قرار الفصل النهائي لولي الأمر (pendingSp = 'x:' + معرّف الطالب)
+  function buildExpSheet(sid) {
+    var x = findStudent(sid), d = x && (x.details || {}).expulsion;
+    if (!x || !d) { sheet.className = 'ps'; sheet.innerHTML = '<p>لا بيانات.</p>'; return; }
+    var g = x.guardian_name || (x.details && x.details.guardian_name) || '', from = String(d.from || '').slice(0, 10);
+    sheet.className = 'ps';
+    sheet.removeAttribute('data-fit');
+    sheet.innerHTML = reportHead('قرار فصل نهائي', [['التاريخ', dmy(todayISO())], ['الموضوع', 'فصل نهائي']], { noIssueDate: true }) +
+      '<p style="margin:1.1em 0 .2em;font-size:1.1em"><b>السيد/ة ولي أمر الطالب/ة ' + esc(x.full_name) + '</b>' + (d.cls ? ' — ' + esc(d.cls) : '') + '</p>' +
+      '<p style="margin:0 0 .8em">المحترم/ة،</p><p style="margin:0 0 .8em">تحية طيبة وبعد،</p>' +
+      '<p style="margin:0 0 .6em;line-height:1.9">نحيطكم علمًا بأنه تقرر فصل ابنكم/ابنتكم المذكور/ة أعلاه فصلًا نهائيًا من الأكاديمية اعتبارًا من يوم ' + (from ? esc(dayName(from)) + ' ' + dmy(from) : '') + '، وذلك بسبب: <b>' + esc(d.reason || '') + '</b>.</p>' +
+      '<p style="margin:0 0 .6em;line-height:1.9">وبذلك يُرفع اسمه/ا من كشوف الشعبة والحضور والمواصلات، ونرجو مراجعة إدارة الأكاديمية لاستكمال الإجراءات.</p>' +
       '<p style="margin:.8em 0 0">وتفضلوا بقبول فائق الاحترام والتقدير،،،</p>' +
       reportSigns([[principalTitle(), principalName()], ['ولي الأمر (إقرار بالاستلام)', g]]);
     fitSheet();
@@ -94,20 +124,22 @@
     if (S.stSuspMissing) return back + '<div class="card empty">الفصل المؤقت يحتاج تحديثًا في قاعدة البيانات.<br>' + (isAdmin() ? 'شغّل الملف <code dir="ltr">supabase/student_suspensions.sql</code> في محرر SQL، ثم حدّث الصفحة.' : 'يشغّل المدير العام الملف <code dir="ltr">supabase/student_suspensions.sql</code>.') + '</div>';
     var u = spUi(), edit = canEditDisc(), today = todayISO(), m = spMatches();
     var list = S.stLeaves.filter(function (l) { return l.kind === 'suspension' && (u.all || l.to_day >= today); });
-    return back + '<div class="card"><h2>فصل مؤقت تأديبي</h2>' +
-      '<p class="hint" style="margin:0">الطالب المفصول يُسجَّل تلقائيًا في كل أيام فصله، في الموقع وتطبيق الموبايل، ويظهر في كشوف الحضور بعلامة «ف»، ولا يُحتسب ضمن أيام الغياب ولا في إنذارات الغياب.</p>' +
+    var expelled = S.students.filter(isExpelled);
+    return back + '<div class="card"><h2>' + (u.perm ? 'فصل نهائي' : 'فصل مؤقت تأديبي') + '</h2>' +
+      (u.perm ? '<p class="formhint" style="margin:0">' + SPX_WARN + '</p>' :
+      '<p class="hint" style="margin:0">الطالب المفصول يُسجَّل تلقائيًا في كل أيام فصله، في الموقع وتطبيق الموبايل، ويظهر في كشوف الحضور بعلامة «ف»، ولا يُحتسب ضمن أيام الغياب ولا في إنذارات الغياب.</p>') +
       (edit ? '<div class="toolbar" style="align-items:flex-end;margin-top:10px">' +
         '<div style="flex:2;min-width:240px"><label class="field" for="sp-q">الطلاب (اختر واحدًا أو أكثر)</label>' +
           (u.sids.length ? '<div class="toolbar" style="margin:0 0 6px;gap:6px">' + u.sids.map(function (id) { var x = findStudent(id) || {}; return '<span class="badge unpaid" style="display:inline-flex;gap:6px;align-items:center">' + esc(x.full_name || '') + ' <button type="button" data-spun="' + id + '" title="إزالة" style="border:0;background:none;cursor:pointer;font-weight:700">×</button></span>'; }).join('') + '</div>' : '') +
           '<input type="search" id="sp-q" autocomplete="off" placeholder="اكتب جزءًا من الاسم (الأول أو الأخير…)" value="' + esc(u.q) + '">' +
           (u.q.trim() ? '<div style="border:1px solid var(--line);border-radius:8px;margin-top:4px;max-height:240px;overflow:auto;background:var(--surface)">' + (m.length ? m.map(function (x) { return '<button type="button" class="btn" style="display:block;width:100%;text-align:right;border:0;border-radius:0" data-sppick="' + x.id + '">' + esc(x.full_name) + ' <span class="meta">— ' + esc(x.class_name || '') + '</span></button>'; }).join('') : '<div class="hint" style="padding:8px;margin:0">لا أسماء مطابقة.</div>') + '</div>' : '') + '</div>' +
-        '<div><label class="field" for="sp-from">من</label><input type="date" id="sp-from" value="' + esc(u.from || today) + '"></div>' +
-        '<div><label class="field" for="sp-to">إلى</label><input type="date" id="sp-to" value="' + esc(u.to || u.from || today) + '"></div>' +
+        '<div><label class="field" for="sp-from">' + (u.perm ? 'اعتبارًا من' : 'من') + '</label><input type="date" id="sp-from" value="' + esc(u.from || today) + '"></div>' +
+        (u.perm ? '' : '<div><label class="field" for="sp-to">إلى</label><input type="date" id="sp-to" value="' + esc(u.to || u.from || today) + '"></div>') +
         '<div style="flex:2;min-width:200px"><label class="field" for="sp-reason">سبب الفصل <span class="req">*</span></label><input type="text" id="sp-reason" value="' + esc(u.reason) + '" placeholder="مثال: مشاجرة داخل الصف"></div></div>' +
         '<div style="margin-top:10px"><label class="check" style="margin:0"><input type="checkbox" id="sp-send"' + (u.send ? ' checked' : '') + '> إرسال رسالة واتساب لولي الأمر (على جوال ولي الأمر)</label>' +
-          (u.send ? '<textarea id="sp-text" rows="6" style="margin-top:6px">' + esc(u.text || spMsg(u, u.from || today, u.to || u.from || today)) + '</textarea><p class="hint" style="margin:4px 0 0">النص من قالب «فصل طالب» في «رسائل واتساب ← القوالب». {الاسم} و{الأكاديمية} تُستبدل عند الإرسال.</p>' : '') + '</div>' +
-        '<div class="actions" style="margin-top:8px"><button type="button" class="btn primary" data-spadd>تسجيل الفصل المؤقت</button></div>' : '') +
-      '<div class="toolbar" style="margin:12px 0 0;align-items:center"><label class="check" style="margin:0"><input type="checkbox" id="sp-all" data-ro-ok' + (u.all ? ' checked' : '') + '> عرض الفصل المنتهي أيضًا</label></div>' +
+          (u.send ? '<textarea id="sp-text" rows="6" style="margin-top:6px">' + esc(u.text || spMsg(u, u.from || today, u.to || u.from || today)) + '</textarea><p class="hint" style="margin:4px 0 0">' + (u.perm ? 'يمكن تعديل النص.' : 'النص من قالب «فصل طالب» في «رسائل واتساب ← القوالب».') + ' {الاسم} و{الأكاديمية} تُستبدل عند الإرسال.</p>' : '') + '</div>' +
+        '<div class="actions" style="margin-top:8px"><button type="button" class="btn ' + (u.perm ? 'danger' : 'primary') + '" data-spadd>' + (u.perm ? 'تسجيل الفصل النهائي' : 'تسجيل الفصل المؤقت') + '</button></div>' : '') +
+      (u.perm ? '</div>' : '<div class="toolbar" style="margin:12px 0 0;align-items:center"><label class="check" style="margin:0"><input type="checkbox" id="sp-all" data-ro-ok' + (u.all ? ' checked' : '') + '> عرض الفصل المنتهي أيضًا</label></div>' +
       (list.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th>الطالب</th><th>الشعبة</th><th>من</th><th>إلى</th><th>الأيام</th><th>السبب</th><th>سجّله</th><th></th></tr></thead><tbody>' +
         list.map(function (l) {
           var x = findStudent(l.student_id), n = spDays(l.from_day, l.to_day);
@@ -118,13 +150,29 @@
                 edit ? '<button type="button" class="btn" data-spedit="' + l.id + '">تعديل</button> ' : '') +
               (edit && u.editId !== l.id && l.from_day < today && l.to_day >= today ? '<button type="button" class="btn" data-spend="' + l.id + '">إنهاء اليوم</button> ' : '') +
               (edit ? '<button type="button" class="btn danger" data-spdel="' + l.id + '">حذف</button>' : '') + '</td></tr>';
-        }).join('') + '</tbody></table></div>' : '<div class="empty" style="margin-top:8px">لا فصل مؤقت ' + (u.all ? 'مسجَّل' : 'حالي أو قادم') + '.</div>') + '</div>';
+        }).join('') + '</tbody></table></div>' : '<div class="empty" style="margin-top:8px">لا فصل مؤقت ' + (u.all ? 'مسجَّل' : 'حالي أو قادم') + '.</div>') + '</div>') +
+      (!u.perm ? '' : expelled.length ? '<div class="card"><h2>المفصولون فصلًا نهائيًا (' + expelled.length + ')</h2><div class="table-wrap"><table class="grid"><thead><tr><th>الطالب</th><th>الشعبة السابقة</th><th>اعتبارًا من</th><th>السبب</th><th>بقرار</th><th></th></tr></thead><tbody>' +
+        expelled.map(function (x) {
+          var d = (x.details || {}).expulsion || {};
+          return '<tr><td><b>' + esc(x.full_name) + '</b> <span class="badge unpaid">مفصول</span></td><td>' + esc(d.cls || '') + '</td><td>' + (d.from ? dmy(String(d.from).slice(0, 10)) : '') + '</td><td>' + esc(d.reason || '') + '</td><td>' + esc(d.by || '') + '</td>' +
+            '<td style="white-space:nowrap"><button type="button" class="btn" data-ro-ok data-spprint="x:' + x.id + '">كتاب الفصل</button> ' +
+              (isAdmin() ? '<button type="button" class="btn" data-spunexp="' + x.id + '" title="يعود تسجيلًا مبدئيًا بلا شعبة ولا باص">إلغاء الفصل</button>' : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div></div>' : '<div class="card empty">لا مفصولين فصلًا نهائيًا.</div>');
   }
   document.addEventListener('click', async function (e) {
-    if (location.hash !== '#/affairs/suspend') return;
+    if (!spHash()) return;
     var el, u = spUi();
     if ((el = e.target.closest('[data-spprint]'))) { pendingSp = el.getAttribute('data-spprint'); return printNow(); }
     if (!canEditDisc()) return;
+    if ((el = e.target.closest('[data-spunexp]')) && isAdmin()) {
+      var ux = findStudent(el.getAttribute('data-spunexp'));
+      if (!ux || !confirm('إلغاء الفصل النهائي لـ' + ux.full_name + '؟\nيعود تسجيلًا مبدئيًا بلا شعبة ولا باص، ولا يصير طالبًا في المدرسة إلا بعد مراجعة تسجيله واعتماده نهائيًا من جديد. ما حُذف من حضوره لا يعود.')) return;
+      var ur2 = await sb.rpc('unexpel_student', { p_id: ux.id });
+      if (ur2.error) return fail(ur2.error);
+      ux.status = 'pending'; ux.details = ur2.data || ux.details;
+      render();
+      return toast('أُلغي فصل «' + ux.full_name + '». عاد تسجيلًا مبدئيًا: راجع بياناته واختر الشعبة ثم اعتمد تسجيله النهائي من «الطلاب».');
+    }
     if ((el = e.target.closest('[data-spedit]'))) { u.editId = el.getAttribute('data-spedit'); return render(); }
     if (e.target.closest('[data-spcancel]')) { u.editId = null; return render(); }
     if ((el = e.target.closest('[data-spsave]'))) {
@@ -149,6 +197,7 @@
     }
     if ((el = e.target.closest('[data-sppick]'))) { u.sids.push(el.getAttribute('data-sppick')); u.q = ''; render(); var qf = document.getElementById('sp-q'); if (qf) qf.focus(); return; }
     if ((el = e.target.closest('[data-spun]'))) { u.sids = u.sids.filter(function (id) { return id !== el.getAttribute('data-spun'); }); return render(); }
+    if (e.target.closest('[data-spadd]') && u.perm) return spAddPerm(u);
     if (e.target.closest('[data-spadd]')) {
       var sids = u.sids.slice(), from = document.getElementById('sp-from').value, to = document.getElementById('sp-to').value, reason = u.reason.trim();
       if (!sids.length) return toast('اختر طالبًا واحدًا على الأقل', true);
@@ -183,8 +232,36 @@
       render();
     }
   });
+  // الفصل النهائي لطالب أو أكثر: كل طالب على حدة، ومن تعذّر فصله يبقى في الاختيار
+  async function spAddPerm(u) {
+    var sids = u.sids.slice(), from = document.getElementById('sp-from').value, reason = u.reason.trim();
+    if (!sids.length) return toast('اختر طالبًا واحدًا على الأقل', true);
+    if (!from) return toast('اختر تاريخ الفصل', true);
+    if (!reason) return toast('اكتب سبب الفصل', true);
+    var nm = sids.length === 1 ? (findStudent(sids[0]) || {}).full_name : sids.length + ' طلاب';
+    if (!confirm('فصل ' + nm + ' فصلًا نهائيًا اعتبارًا من ' + dmy(from) + '؟\n\n' + SPX_WARN)) return;
+    var done = [];
+    for (var i = 0; i < sids.length; i++) {
+      var r = await sb.rpc('expel_student', { p_id: sids[i], p_from: from, p_reason: reason });
+      if (r.error) { toast('تعذّر فصل ' + ((findStudent(sids[i]) || {}).full_name || '') + ': ' + r.error.message, true); continue; }
+      spExpelLocal(sids[i], r.data);
+      done.push(sids[i]);
+    }
+    if (!done.length) return render();
+    var text = u.send ? (u.text || spMsg(u, from, from)) : '';
+    u.sids = sids.filter(function (id) { return done.indexOf(id) < 0; });
+    if (!u.sids.length) ui.sp = null;
+    render();
+    toast('سُجِّل الفصل النهائي لـ' + (done.length === 1 ? (findStudent(done[0]) || {}).full_name : done.length + ' طلاب') + ': حالته الآن «مفصول»');
+    if (text) {
+      var w = await sb.functions.invoke('send-whatsapp', { body: { action: 'send', batch_id: 'expel-' + done[0] + '-' + Date.now(), kind: 'suspension', title: 'فصل نهائي', text: text, student_ids: done, per: 'student', school: schoolName() } });
+      var wd = w.data || {};
+      if (w.error || wd.error) return toast('سُجِّل الفصل، لكن تعذّر إرسال الرسالة: ' + (wd.error || w.error.message), true);
+      toast('أُضيفت رسالة الفصل إلى قائمة الإرسال. تابعها في «رسائل واتساب».');
+    }
+  }
   document.addEventListener('change', function (e) {
-    if (location.hash !== '#/affairs/suspend') return;
+    if (!spHash()) return;
     var u = spUi(), id = e.target.id;
     if (id === 'sp-all') { u.all = e.target.checked; return render(); }
     if (id === 'sp-send') { u.send = e.target.checked; return render(); }
@@ -192,7 +269,7 @@
     if (id === 'sp-to') u.to = e.target.value;
   });
   document.addEventListener('input', function (e) {
-    if (location.hash !== '#/affairs/suspend') return;
+    if (!spHash()) return;
     var u = spUi(), id = e.target.id;
     if (id === 'sp-reason') { u.reason = e.target.value; return; }
     if (id === 'sp-text') { u.text = e.target.value; return; }
@@ -744,7 +821,7 @@
       '<div class="toolbar" style="align-items:center;margin:8px 0 0"><b style="font-size:.95rem">العمر:</b>' +
         '<label class="field" for="af-a1" style="margin:0">من</label><input type="number" id="af-a1" min="0" max="30" step="1" placeholder="سنة" style="width:6em" value="' + esc(u.ageFrom == null ? '' : u.ageFrom) + '">' +
         '<label class="field" for="af-a2" style="margin:0">إلى</label><input type="number" id="af-a2" min="0" max="30" step="1" placeholder="سنة" style="width:6em" value="' + esc(u.ageTo == null ? '' : u.ageTo) + '">' +
-        '<span style="flex:1"></span><a class="btn" href="#/affairs/suspend" title="فصل تأديبي لفترة: يُسجَّل الطالب «ف» في أيامه ولا يُحتسب غيابًا">الفصل المؤقت' + (spActive() ? ' <b>(' + spActive() + ')</b>' : '') + '</a><a class="btn" href="#/affairs/collect" title="إدخال حقل واحد (مثل مقاس التيشيرت) لكل شعبة، مع طباعة القائمة فارغة أو مُدخَلة">جمع بيانات الشعب</a><a class="btn" href="#/affairs/lists" title="قوائم بعنوان يُختار فيها الطلاب (مثل الموافقين على التطعيم) وتُطبع حسب الشعبة">قوائم الطلاب (موافقات وغيرها)</a><span id="af-exp">' + afExportBtns(shown && list.length) + '</span></div>' +
+        '<span style="flex:1"></span><a class="btn" href="#/affairs/suspend" title="فصل تأديبي لفترة: يُسجَّل الطالب «ف» في أيامه ولا يُحتسب غيابًا">الفصل المؤقت' + (spActive() ? ' <b>(' + spActive() + ')</b>' : '') + '</a><a class="btn" href="#/affairs/expel" title="حالة الطالب «مفصول»: يخرج من شعبته وباصه وكشوف الحضور وكل القيود">الفصل النهائي' + (S.students.some(isExpelled) ? ' <b>(' + S.students.filter(isExpelled).length + ')</b>' : '') + '</a><a class="btn" href="#/affairs/collect" title="إدخال حقل واحد (مثل مقاس التيشيرت) لكل شعبة، مع طباعة القائمة فارغة أو مُدخَلة">جمع بيانات الشعب</a><a class="btn" href="#/affairs/lists" title="قوائم بعنوان يُختار فيها الطلاب (مثل الموافقين على التطعيم) وتُطبع حسب الشعبة">قوائم الطلاب (موافقات وغيرها)</a><span id="af-exp">' + afExportBtns(shown && list.length) + '</span></div>' +
       '<p class="hint" style="margin:8px 0 0">' + (u.loading ? 'جارٍ جلب سجلات الحضور…' : u.attErr ? 'تعذّر جلب سجلات الحضور.' : 'الغياب من ' + dmy(u.loadedFrom || u.from) + ' إلى اليوم.') +
         ' مرّر الفأرة على «سجل الغياب» لترى ملخصه، واضغط عليه أو على «ملف الطالب» للانتقال إلى شاشته.' + (shown ? ' الطلاب: <b id="af-n">' + list.length + '</b>' : '<span id="af-n"></span>') + '</p></div>' +
       '<div class="card" id="af-list">' + afResultsHtml(per) + '</div>' + szCardHtml() + afConsentCardHtml(list.length);
@@ -796,7 +873,7 @@
         [['', 'بلا فصل'], ['temp', 'فصل مؤقت'], ['perm', 'فصل نهائي']].map(function (o) { return '<option value="' + o[0] + '"' + (w.susp === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></div>' +
         (w.susp ? '<div><label class="field" for="afw-sfrom">' + (w.susp === 'temp' ? 'من تاريخ' : 'اعتبارًا من') + '</label><input type="date" id="afw-sfrom" data-ro-ok value="' + esc(w.sFrom) + '"></div>' : '') +
         (w.susp === 'temp' ? '<div><label class="field" for="afw-sto">إلى تاريخ</label><input type="date" id="afw-sto" data-ro-ok value="' + esc(w.sTo) + '"></div>' : '') + '</div>' +
-      (w.susp ? '<p class="hint" style="margin:6px 0 0">' + (canEditDisc() ? 'عند الطباعة يُطبَّق الفصل على الحضور: أيامه تُحفظ «مفصول» ولا تُحتسب غيابًا' + (w.susp === 'perm' ? '، حتى نهاية العام الدراسي' : '') + '. يُعدَّل أو يُلغى من «الفصل المؤقت».' : 'يُطبع الفصل في الإنذار فقط؛ تطبيقه على الحضور للمدير العام والمسجِّل.') + '</p>' : '') +
+      (w.susp ? '<p class="hint" style="margin:6px 0 0">' + (canEditDisc() ? (w.susp === 'perm' ? 'عند الطباعة يُسجَّل الفصل النهائي. ' + SPX_WARN : 'عند الطباعة يُطبَّق الفصل على الحضور: أيامه تُحفظ «مفصول» ولا تُحتسب غيابًا. يُعدَّل أو يُلغى من «الفصل المؤقت».') : 'يُطبع الفصل في الإنذار فقط؛ تطبيقه على الحضور للمدير العام والمسجِّل.') + '</p>' : '') +
       (canEditDisc() ? '<div style="margin-top:10px"><label class="check" style="margin:0"><input type="checkbox" id="afw-send" data-ro-ok' + (w.send ? ' checked' : '') + '> إرسال الإنذار' + (w.susp ? ' وقرار الفصل' : '') + ' برسالة واتساب لولي الأمر (على جوال ولي الأمر) عند الطباعة</label>' +
         (w.send ? '<textarea id="afw-text" data-ro-ok rows="7" style="margin-top:6px">' + esc(w.text != null ? w.text : afWarnMsg(x, w)) + '</textarea><p class="hint" style="margin:4px 0 0">النص يُكتب تلقائيًا من بيانات الإنذار، ويمكن تعديله. {الاسم} و{الأكاديمية} تُستبدل عند الإرسال.' +
           (w.text != null ? ' <a href="#" data-afwreset>إعادة كتابته من البيانات</a>' : '') + '</p>' : '') + '</div>' : '') +
@@ -817,19 +894,22 @@
     toast('سُجّل الإنذار في سجل المخالفات');
   }
 
-  // الفصل النهائي يُطبَّق على الحضور حتى آخر العام الدراسي (31 يوليو من سنته الثانية)
-  function afSuspEnd(w) {
-    if (w.susp === 'temp') return w.sTo;
-    var y2 = +((/(\d{4})\s*\/\s*(\d{4})/.exec(academicYear()) || [])[2]) || (+w.sFrom.slice(0, 4) + (+w.sFrom.slice(5, 7) >= 8 ? 1 : 0));
-    var end = y2 + '-07-31';
-    return end >= w.sFrom ? end : (+w.sFrom.slice(0, 4) + 1) + '-07-31';
+  // الفصل النهائي: حالة الطالب «مفصول» (expel_student)، مرة واحدة
+  async function afApplyExpel(x, w) {
+    if (isExpelled(x)) return;
+    var reason = w.notes.trim().replace(/\s+/g, ' ').slice(0, 200) || w.action.trim() || 'فصل نهائي';
+    var r = await sb.rpc('expel_student', { p_id: x.id, p_from: w.sFrom, p_reason: reason });
+    if (r.error) throw r.error;
+    spExpelLocal(x.id, r.data);
+    toast('سُجِّل الفصل النهائي اعتبارًا من ' + dmy(w.sFrom) + ': حالة الطالب الآن «مفصول»');
   }
-  // يُسجَّل الفصل في «الفصل المؤقت» (student_leaves بنوع suspension) مرة واحدة لكل فترة
+  // يُسجَّل الفصل المؤقت في «الفصل المؤقت» (student_leaves بنوع suspension) مرة واحدة لكل فترة
   async function afApplySusp(x, w) {
+    if (w.susp === 'perm') return afApplyExpel(x, w);
     if (S.stSuspMissing) return toast('طُبع الفصل في الإنذار، لكنه لم يُطبَّق على الحضور: شغّل الملف supabase/student_suspensions.sql', true);
-    var to = afSuspEnd(w), key = [x.id, w.susp, w.sFrom, to].join('|');
+    var to = w.sTo, key = [x.id, w.susp, w.sFrom, to].join('|');
     if (w.sSaved === key) return;
-    var reason = (w.susp === 'perm' ? 'فصل نهائي' : 'فصل مؤقت') + (w.notes.trim() ? ': ' + w.notes.trim().replace(/\s+/g, ' ').slice(0, 200) : '');
+    var reason = 'فصل مؤقت' + (w.notes.trim() ? ': ' + w.notes.trim().replace(/\s+/g, ' ').slice(0, 200) : '');
     var r = await sb.from('student_leaves').insert({ student_id: x.id, from_day: w.sFrom, to_day: to, reason: reason, kind: 'suspension',
       created_by: (S.profile && S.profile.full_name) || displayName(S.email) }).select().single();
     if (r.error) throw r.error;
@@ -863,14 +943,15 @@
   }
   function buildWarningSheet(x) {
     var w = afWarn(), guardian = String(stVal(x, 'guardian_name') || '').trim(), dots = '..................................';
+    var cls = x.class_name || ((x.details || {}).expulsion || {}).cls || ''; // المفصول نهائيًا عند طباعة إنذاره خرج من شعبته
     var row = function (a, b) { return '<tr><th style="width:24%">' + a + '</th><td>' + b + '</td></tr>'; };
     sheet.className = 'ps';
     sheet.removeAttribute('data-fit');
     sheet.innerHTML = reportHead('إنذار', [['التاريخ', dmy(w.date)]], { noIssueDate: true }) +
       '<p style="margin:1.1em 0 .4em;font-size:1.1em"><b>السيد/ة ولي أمر الطالب/ة: ' + esc(x.full_name) + '</b>' + (guardian ? ' <span style="font-weight:400">(' + esc(guardian) + ')</span>' : '') + '</p>' +
       '<p style="margin:0 0 .8em">تحية طيبة وبعد،</p>' +
-      '<p style="margin:0 0 .8em;line-height:1.9">نفيدكم علمًا بأن ابنكم/ابنتكم المذكور/ة أعلاه من طلاب الشعبة (' + esc(x.class_name || dots) + ') قد صدرت منه/ا المخالفة الآتية، وعليه نوجّه إليكم هذا الإنذار:</p>' +
-      '<table class="rk">' + row('اسم الطالب/ة', esc(x.full_name)) + row('الشعبة', esc(x.class_name || '')) + row('تاريخ الإنذار', dmy(w.date)) + '</table>' +
+      '<p style="margin:0 0 .8em;line-height:1.9">نفيدكم علمًا بأن ابنكم/ابنتكم المذكور/ة أعلاه من طلاب الشعبة (' + esc(cls || dots) + ') قد صدرت منه/ا المخالفة الآتية، وعليه نوجّه إليكم هذا الإنذار:</p>' +
+      '<table class="rk">' + row('اسم الطالب/ة', esc(x.full_name)) + row('الشعبة', esc(cls)) + row('تاريخ الإنذار', dmy(w.date)) + '</table>' +
       '<div class="rsec">المخالفة</div><div class="rbox" style="min-height:42mm;white-space:pre-wrap;line-height:2">' + esc(w.notes) + '</div>' +
       '<div class="rsec">الإجراء المطلوب</div><div class="rbox" style="min-height:14mm;line-height:2"><b>' + esc(w.action) + '</b></div>' +
       (w.susp ? '<div class="rsec">قرار الفصل</div><div class="rbox" style="line-height:2"><b>' + esc(afSuspText(w)) + '</b></div>' : '') +

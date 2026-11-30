@@ -6,7 +6,7 @@
 
 alter table public.students drop constraint if exists students_status_check;
 alter table public.students add constraint students_status_check
-  check (status in ('pending', 'reserve', 'final', 'dropped'));
+  check (status in ('pending', 'reserve', 'final', 'dropped', 'expelled'));   -- expelled: student_expulsion.sql
 
 create or replace function public.students_dropout_guard() returns trigger
 language plpgsql security definer set search_path = public as $$
