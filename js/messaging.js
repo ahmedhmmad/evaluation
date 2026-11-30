@@ -901,7 +901,7 @@
         one.disabled = false;
         if (r.error) return toast('تعذّر الإرسال: ' + r.error.message, true);
         var d = r.data || {};
-        toast(d.queued ? 'أُضيفت رسالة ' + sx.full_name + ' إلى قائمة الإرسال' : d.alreadySent ? 'سبق إرسال رسالة لهذا الطالب اليوم' : 'لا رقم صحيح لولي الأمر', !d.queued);
+        toast(d.queued ? 'أُضيفت رسالة ' + (d.names || sx.full_name) + ' إلى قائمة الإرسال' : d.alreadySent ? 'سبق إرسال رسالة لهذا الطالب اليوم' : 'لا رقم صحيح لولي الأمر', !d.queued);
       });
     } else if (e.target.closest('[data-attnotify]')) {
       var notifyBtn = e.target.closest('[data-attnotify]');
@@ -912,13 +912,14 @@
       if (!confirm('تأكيد إرسال رسالة الغياب لأولياء أمور ' + gone.length + ' طالبًا:\n\n' + gone.map(function (x) { return '• ' + x.full_name + ' — ' + x.class_name; }).join('\n') +
         (notTaken.length ? '\n\n⚠️ لم يُسجَّل حضور: ' + notTaken.join('، ') : '') +
         (badPh.length ? '\n\n⚠️ رقم غير صحيح (لن تصل): ' + badPh.map(function (x) { return x.full_name; }).join('، ') : '') +
+        '\n\nالإخوة الغائبون (نفس جوال ولي الأمر) تصل عنهم رسالة واحدة بأسمائهم.' +
         '\n\nتأكد أن الحضور صُحّح نهائيًا: الرسالة لا تُسترجع بعد إرسالها. من أُرسل له اليوم لن تصله مرة أخرى.')) return;
       notifyBtn.disabled = true;
       sb.functions.invoke('send-absence-whatsapp', { body: { school: schoolName() } }).then(function (r) {
         notifyBtn.disabled = false;
         if (r.error) return toast('تعذّر إرسال الغياب: ' + r.error.message, true);
         var d = r.data, skipped = d.noPhone.length + d.rejected;
-        toast('أُضيف ' + d.queued + ' إلى قائمة الإرسال' + (d.alreadySent ? '، و' + d.alreadySent + ' سبق إرسالهم' : '') + (skipped ? '، و' + skipped + ' بلا رقم صحيح' : ''), skipped > 0);
+        toast('أُضيفت ' + d.queued + ' رسالة إلى قائمة الإرسال' + (d.students > d.queued ? ' (عن ' + d.students + ' طالبًا)' : '') + (d.alreadySent ? '، و' + d.alreadySent + ' سبق إرسالها' : '') + (skipped ? '، و' + skipped + ' بلا رقم صحيح' : ''), skipped > 0);
       });
     } else if (e.target.closest('[data-attdayxlsx]')) {
       exportAttDayXlsx();

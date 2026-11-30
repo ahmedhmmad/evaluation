@@ -6,6 +6,7 @@
 //
 // The batch id is the day (or the period) and the message id is the student, so pressing the button again never repeats
 // a notice: SendWhats only queues the students it has not seen. Excused students are not notified.
+// Daily notices go one per guardian phone: brothers absent the same day share one message naming them all.
 // Secrets: SENDWHATS_API_URL, SENDWHATS_API_KEY.
 // ---- shared with the other WhatsApp function (kept in each file so it can be pasted into the dashboard editor) ----
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
@@ -126,6 +127,12 @@ const ABSENCE = "السلام عليكم ورحمة الله وبركاته،\n�
 const REPEAT = "السلام عليكم ورحمة الله وبركاته،\nنحيطكم علمًا بتكرر غياب الطالب/ـة {الاسم}، إذ غاب {العدد} أيام خلال الفترة من {من} إلى {إلى}.\nنأمل متابعة انتظامه/ـا في الدوام والتواصل مع إدارة المدرسة عند وجود ظرف.\nإدارة المدرسة";
 
 type St = { full_name: string; whatsapp: string; phone: string; class_name: string | null; guardian_name: string | null };
+// same as send-whatsapp: one guardian number however it was typed (Arabic digits, 0…, 00…)
+const digits = (p: string) => {
+  const t = p.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/\D/g, "");
+  return /^0\d{10}$/.test(t) ? "2" + t : /^00/.test(t) ? t.slice(2) : t;
+};
+const join = (a: string[]) => [...new Set(a.filter(Boolean))].join(" و");
 const SEL = "student_id, students(full_name, whatsapp, phone, class_name, guardian_name)";
 
 Deno.serve(async (req) => {
@@ -172,17 +179,48 @@ Deno.serve(async (req) => {
   }
 
   // Always today: a late notice about an old day would read as a new absence.
-  const day = cairoToday();
-  let q = ctx.user.from("attendance").select(SEL).eq("day", day).eq("status", "absent");
-  if (only) q = q.eq("student_id", only);
-  const { data: rows, error } = await q;
+  // One message per guardian phone: brothers absent the same day are named together in {الاسم} («أحمد ومحمد»).
+  // The whole day is read even for one student, so pressing a child's button also tells about his absent brothers.
+  const day = cairoToday(), batchId = `absence-${day}`;
+  const { data: rows, error } = await ctx.user.from("attendance").select(SEL).eq("day", day).eq("status", "absent");
   if (error) return json({ error: error.message }, 502);
+  // Children already told about today (also when they were sent alone, before a brother was marked absent) are left out,
+  // so a later press never repeats them. Without the archive table SendWhats' own check is all there is.
+  const told = new Set<string>();
+  const { data: sent } = await ctx.user.from("wa_messages").select("student_ids").eq("batch_id", batchId).not("status", "in", "(rejected,nophone)");
+  for (const m of sent ?? []) for (const id of (m.student_ids as string[] | null) ?? []) told.add(id);
+  if (only && told.has(only)) return json({ day, queued: 0, alreadySent: 1, rejected: 0, noPhone: [] });
+
   const tpl = await template(ctx, "absence", ABSENCE);
-  const { msgs, noPhone } = split((rows ?? []).map((r) => {
-    const s = r.students as unknown as St | null;
-    return { student_id: r.student_id, s, text: s ? fill(tpl, { ...vars(s), "التاريخ": dmy(day) }) : "" };
-  }));
-  if (!msgs.length) return json({ day, queued: 0, alreadySent: 0, rejected: 0, noPhone: noPhone.map((m) => m.names) });
-  const r = await sendBatch(ctx, `absence-${day}`, "absence", `غياب ${dmy(day)}`, msgs, noPhone);
-  return json({ day, ...r }, "error" in r ? 502 : 200);
+  const groups = new Map<string, { id: string; s: St }[]>();
+  const noPhone: Out[] = [];
+  const kids = (rows ?? []).map((r) => ({ id: r.student_id as string, s: r.students as unknown as St | null }))
+    .filter((k): k is { id: string; s: St } => !!k.s && !told.has(k.id))
+    .sort((a, b) => a.s.full_name.localeCompare(b.s.full_name, "ar"));
+  for (const k of kids) {
+    const ph = (k.s.phone || "").trim(); // جوال ولي الأمر فقط (الواتساب للطالب)
+    if (!ph) { noPhone.push({ externalId: k.id, phone: "", text: fill(tpl, { ...vars(k.s), "التاريخ": dmy(day) }), studentIds: [k.id], names: k.s.full_name }); continue; }
+    const key = "tel" + digits(ph);
+    groups.set(key, [...(groups.get(key) ?? []), k]);
+  }
+  let fam = [...groups.values()];
+  if (only) fam = fam.filter((g) => g.some((k) => k.id === only));
+  const msgs: Out[] = fam.map((g) => {
+    const s = g[0].s;
+    const text = fill(tpl, {
+      ...vars(s),
+      "الاسم": join(g.map((k) => k.s.full_name)),
+      "الاسم_الأول": join(g.map((k) => k.s.full_name.split(/\s+/)[0])),
+      "الشعبة": join(g.map((k) => k.s.class_name ?? "")),
+      "ولي_الأمر": g.map((k) => k.s.guardian_name).find(Boolean) || "ولي الأمر",
+      "التاريخ": dmy(day),
+    });
+    // one child keeps the student id (as before); brothers get their ids together, so a new grouping is a new message
+    const ids = g.map((k) => k.id);
+    return { externalId: ids.length === 1 ? ids[0] : "f" + ids.map((id) => id.slice(0, 8)).sort().join(""), phone: s.phone.trim(), text, studentIds: ids, names: g.map((k) => k.s.full_name).join("، ") };
+  });
+  const noPh = only ? noPhone.filter((m) => m.externalId === only) : noPhone;
+  if (!msgs.length) return json({ day, queued: 0, alreadySent: 0, rejected: 0, noPhone: noPh.map((m) => m.names) });
+  const r = await sendBatch(ctx, batchId, "absence", `غياب ${dmy(day)}`, msgs, noPh);
+  return json({ day, students: msgs.reduce((n, m) => n + m.studentIds.length, 0), names: msgs.map((m) => m.names).join("، "), ...r }, "error" in r ? 502 : 200);
 });
