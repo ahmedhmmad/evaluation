@@ -43,7 +43,9 @@
     var res = await Promise.all([
       sb.from('monthly_reports').select('*').eq('month', key).maybeSingle(),
       // محاضر الاجتماعات المؤرخة في الشهر (بلا المرفقات)
-      sb.from('archive_docs').select('id', { count: 'exact', head: true }).eq('kind', 'minutes').is('parent_id', null).gte('doc_date', from).lte('doc_date', to)
+      sb.from('archive_docs').select('id', { count: 'exact', head: true }).eq('kind', 'minutes').is('parent_id', null).gte('doc_date', from).lte('doc_date', to),
+      // أيام الإجازة لكل الموظفين في الشهر من «دوام الموظفين»
+      fetchAll(function () { return sb.from('staff_attendance').select('teacher_id,day').eq('status', 'leave').gte('day', from).lte('day', to).order('day').order('teacher_id'); })
     ]);
     u.loading[key] = false;
     var r = res[0];
@@ -54,7 +56,9 @@
       return;
     }
     u.failed[key] = false;
-    u.auto[key] = { meetings: res[1].error ? null : res[1].count || 0 };
+    // الجمعة والسبت والعطل لا تُعدّ إجازة (كما في حساب الرواتب)
+    u.auto[key] = { meetings: res[1].error ? null : res[1].count || 0,
+      leaves: res[2] ? res[2].filter(function (x) { return !attOff(String(x.day).slice(0, 10)); }).length : null };
     u.data[key] = r.data || null;
     if (u.month === key && !u.dirty) u.draft = mrNorm(r.data && r.data.data);
     render();
@@ -81,7 +85,7 @@
       return (!h || h <= to) && (!e || e >= from);
     }).length;
     return {
-      staff: staff, sections: schoolClasses().length, attDays: mrSchoolDays(key), meetings: a.meetings,
+      staff: staff, sections: schoolClasses().length, attDays: mrSchoolDays(key), meetings: a.meetings, leaves: a.leaves,
       visits: S.visitsMissing ? null : S.visits.filter(function (v) { return String(v.visit_date || '').slice(0, 7) === key; }).length,
       bus: mrBusData(key)
     };
@@ -94,6 +98,11 @@
   // الرقم المكتوب يحل محل التلقائي، والخانة الفارغة تُبقي التلقائي
   function mrPick(over, auto) { var n = mrNum(over); return n != null ? n : auto; }
   function mrShow(v) { return v == null ? '' : typeof v === 'number' ? plainNum(v) : String(v); }
+  // الإجازات: المكتوب يحل محل التلقائي، رقمًا كان أو نصًا (كالمحفوظ قبل أن تصير تلقائية)
+  function mrLeavesText(typed, auto) {
+    var t = String(typed == null ? '' : typed).trim();
+    return t ? (mrNum(t) != null ? mrShow(mrNum(t)) : t) : mrShow(auto);
+  }
 
   // كل ما تعرضه الورقة وملف Word، محسوبًا من التلقائي وما كُتب
   function mrModel(key, d) {
@@ -121,7 +130,7 @@
       prepared: d.prepared_on || todayISO(), cycle: cyc !== monthLabel(key) ? cyc : '',
       gen: [
         ['عدد الموظفين', mrShow(mrPick(o.staff, A.staff))], ['عدد الشعب', mrShow(mrPick(o.sections, A.sections))],
-        ['عدد أيام الحضور', mrShow(mrPick(o.att_days, A.attDays))], ['الإجازات الطارئة', d.leaves || ''],
+        ['عدد أيام الحضور', mrShow(mrPick(o.att_days, A.attDays))], ['الإجازات الطارئة', mrLeavesText(d.leaves, A.leaves)],
         ['عدد الاجتماعات', mrShow(mrPick(o.meetings, A.meetings))], ['عدد التعميمات الإدارية', d.circulars || ''],
         ['عدد الزيارات التربوية', mrShow(mrPick(o.visits, A.visits))], ['الملاحظات', d.notes || '']
       ],
@@ -165,10 +174,12 @@
     var gen = '<div class="card"><h2>البيانات العامة والإدارية والإشراف التربوي</h2><div class="table-wrap"><table class="grid"><thead><tr>' +
       M.gen.map(function (g) { return '<th>' + g[0] + '</th>'; }).join('') + '</tr></thead><tbody><tr>' +
       '<td>' + autoInp('over.staff', A.staff) + '</td><td>' + autoInp('over.sections', A.sections) + '</td><td>' + autoInp('over.att_days', A.attDays) + '</td>' +
-      '<td>' + inp('leaves', d.leaves, ' style="text-align:center"') + '</td><td>' + autoInp('over.meetings', A.meetings) + '</td>' +
+      '<td>' + inp('leaves', d.leaves, ' inputmode="numeric" placeholder="' + esc(mrShow(A.leaves)) + '" style="text-align:center"') +
+        '<div class="hint" style="margin:2px 0 0;text-align:center">تلقائي: ' + (A.leaves == null ? '—' : esc(mrShow(A.leaves))) + '</div></td><td>' + autoInp('over.meetings', A.meetings) + '</td>' +
       '<td>' + inp('circulars', d.circulars, ' style="text-align:center"') + '</td><td>' + autoInp('over.visits', A.visits) + '</td>' +
       '<td style="min-width:12em">' + inp('notes', d.notes) + '</td></tr></tbody></table></div>' +
       '<p class="hint">التلقائي: العاملون على رأس عملهم خلال الشهر (بيانات العاملين)، والشعب من إعداد الفصول، وأيام الحضور = أيام الدراسة في الشهر بلا الجمعة والسبت والعطل، ' +
+        'والإجازات = مجموع أيام «إجازة» لكل الموظفين في الشهر من «دوام الموظفين» (بلا الجمعة والسبت والعطل)، ' +
         'والاجتماعات = محاضر الاجتماعات المؤرخة في الشهر في الأرشيف، والزيارات = الزيارات الإشرافية المؤرخة في الشهر. اترك الخانة فارغة لتبقى القيمة التلقائية، أو اكتب رقمًا ليحل محلها.</p></div>';
 
     var fin = '<div class="card"><h2>التقرير المالي (الإيرادات والمصروفات)</h2><div class="table-wrap"><table class="grid"><thead><tr>' +
