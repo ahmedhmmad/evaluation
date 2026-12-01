@@ -1139,6 +1139,7 @@
     else if (pendingCm) buildCommitteeSheet(pendingCm);
     else if (pendingArc) buildArcMinutesSheet(pendingArc);
     else if (pendingOr) buildOrderSheet(pendingOr);
+    else if (pendingMr) buildMonthlySheet(pendingMr);
     else if (pendingCl) buildClaimSheet(pendingCl);
     else if (pendingTg) buildMyStudentsSheet();
     else if (pendingTops) buildToppersSheet();
@@ -1192,6 +1193,7 @@
     pendingArc = null;
     pendingCu = false;
     pendingOr = null;
+    pendingMr = null;
     pendingCl = null;
     pendingTg = false;
     pendingTops = false;

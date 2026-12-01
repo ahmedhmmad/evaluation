@@ -13,7 +13,7 @@
     ['hub-transport', 'المواصلات', 'transport', ['transport']],
     ['hub-finance', 'المالية', 'payrun', ['payrun', 'payroll', 'orders', 'claims', 'custody']],
     ['hub-comm', 'التواصل', 'messages', ['messages', 'parents']],
-    ['hub-docs', 'الوثائق', 'archive', ['archive', 'reports', 'signatures']],
+    ['hub-docs', 'الوثائق', 'archive', ['archive', 'reports', 'monthly', 'signatures']],
     ['hub-settings', 'الإعدادات', 'admin', ['admin', 'audit', 'integrations']],
     ['hub-account', 'حسابي', 'mine', ['mine', 'papers']]
   ];
