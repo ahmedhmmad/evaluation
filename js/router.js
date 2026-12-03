@@ -43,6 +43,7 @@
     if (h === '#/custody' && canView()) return renderCustody();
     if (h === '#/orders' && canView()) return renderOrders();
     if (h === '#/monthly' && canView()) return renderMonthly();
+    if (h === '#/finreport' && canView()) return renderFinReport();
     if (h === '#/claims' && canView()) return renderClaims();
     if (/^#\/affairs/.test(h) && canAttView()) return renderAffairs();
     if (isRegistrar()) {

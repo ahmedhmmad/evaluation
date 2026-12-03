@@ -11,7 +11,7 @@
     ['hub-people', 'المعلمون والإشراف', 'teachers', ['teachers', 'visits', 'results', 'staff', 'papers']],
     ['hub-org', 'التنظيم المدرسي', 'timetable', ['timetable', 'rooms', 'committees']],
     ['hub-transport', 'المواصلات', 'transport', ['transport']],
-    ['hub-finance', 'المالية', 'payrun', ['payrun', 'payroll', 'orders', 'claims', 'custody']],
+    ['hub-finance', 'المالية', 'payrun', ['payrun', 'payroll', 'orders', 'claims', 'finreport', 'custody']],
     ['hub-comm', 'التواصل', 'messages', ['messages', 'parents']],
     ['hub-docs', 'الوثائق', 'archive', ['archive', 'reports', 'monthly', 'signatures']],
     ['hub-settings', 'الإعدادات', 'admin', ['admin', 'audit', 'integrations']],

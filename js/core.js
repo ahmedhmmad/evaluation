@@ -223,7 +223,7 @@
      ويُرسل مع كل طلب إلى القاعدة، فتقبله القاعدة فقط إن كانت الشاشة ممنوحة له. عند الخروج منها يعود إلى صلاحيته */
   var ACT_AREA = '';
   // شاشات لا تُمنح: الرئيسية، الإعدادات والمستخدمون، سجل التعديلات، وما هو خاص بصاحب الحساب
-  var PERM_SKIP = ['home', 'admin', 'audit', 'integrations', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades', 'monthly'];
+  var PERM_SKIP = ['home', 'admin', 'audit', 'integrations', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades', 'monthly', 'finreport'];
   // مسارات فرعية لا تبدأ بمسار الشاشة نفسها
   var PERM_ALIAS = { teachers: ['#/t/'], visits: ['#/v/'] };
   function permsColumn() { var b = S.baseProfile || S.profile; return !!b && 'perms' in b; }
@@ -789,6 +789,8 @@
     orders: 'M6 3h12v18H6zM9 8h6M9 12h6M9 16h4',
     // التقرير الشهري: تقويم وأسطر
     monthly: 'M3 5h18v16H3zM8 3v4M16 3v4M3 10h18M7 14h10M7 17h6',
+    // الكشف المالي الشهري: ورقة بعمودين وارد ومنصرف
+    finreport: 'M5 3h14v18H5zM9 7h6M8 11h3M13 11h3M8 15h3M13 15h3M8 18h8',
     // المطالبات المالية: ورقة وعملة
     // طلابي: مجموعة أشخاص، والدرجات: ورقة بعلامة
     mystudents: 'M9 11a3 3 0 100-6 3 3 0 000 6zM3 20a6 6 0 0112 0M16 5.5a3 3 0 010 5.5M17.5 14a5.5 5.5 0 013.5 6',
@@ -840,7 +842,7 @@
     if (fin) {
       fin.title = 'المالية';
       var od = take(adm, '#/orders'); if (od) fin.items.push(od);
-      if (canView()) fin.items.push(['#/claims', 'claims', 'المطالبات المالية']);
+      if (canView()) fin.items.push(['#/claims', 'claims', 'المطالبات المالية'], ['#/finreport', 'finreport', 'الكشف المالي الشهري']);
     }
     var order = [emp, st, trG, fin, adm], out = [];
     groups.forEach(function (g) { if (!g.title) out.push(g); });
@@ -893,6 +895,7 @@
     if (h === '#/custody' && canView()) return 'custody';
     if (h === '#/orders' && canView()) return 'orders';
     if (h === '#/monthly' && canView()) return 'monthly';
+    if (h === '#/finreport' && canView()) return 'finreport';
     if (h === '#/claims' && canView()) return 'claims';
     if (/^#\/affairs/.test(h) && canAttView()) return 'affairs';
     if (isRegistrar()) return /^#\/transport/.test(h) ? 'transport' : /^#\/classes/.test(h) ? 'classes' : h === '#/attendance' ? 'attendance' : h === '#/reports' ? 'reports' : 'students';
