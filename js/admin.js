@@ -229,6 +229,9 @@
         '<label class="field" for="school-fb" style="margin-top:14px">صفحة فيسبوك</label>' +
         '<input type="text" id="school-fb" dir="ltr" style="text-align:right" data-settingtext="school_facebook" placeholder="' + esc(REPORT.facebook) + '" value="' + esc((S.settings && S.settings.school_facebook) || '') + '">' +
         '<p class="hint" style="margin:6px 0 0">تظهر هذه الثلاثة في تذييل كل ورقة مطبوعة. اتركها فارغة لاستعمال القيم الظاهرة في الخانات.</p>' +
+        '<form id="lookuppin-form" style="margin-top:14px"><label class="field" for="lookup-pin">رمز مرور صفحة «لمن هذا الرقم؟» للمعلمين</label>' +
+          '<div style="display:flex;gap:8px"><input type="text" id="lookup-pin" dir="ltr" style="text-align:right" autocomplete="off" minlength="4" placeholder="رمز جديد"><button type="submit" class="btn">حفظ الرمز</button></div>' +
+          '<p class="hint" style="margin:6px 0 0">الصفحة <a href="phones.html" target="_blank" dir="ltr">phones.html</a> لا تحتاج تسجيل دخول: يكتب المعلم الرمز مرة على جهازه، ثم يبحث برقم أو جزء منه أو باسم طالب. الرمز لا يظهر بعد حفظه؛ لتغييره اكتب رمزًا جديدًا (يخرج كل من دخل بالرمز القديم). يحتاج تشغيل <code dir="ltr">supabase/phone_lookup.sql</code> مرة.</p></form>' +
         '<label class="field" style="margin-top:16px">الصفوف والشعب</label>' +
         '<p class="hint" style="margin:0">الشعب: ' + (schoolClasses().map(esc).join('، ') || 'لا توجد بعد') + '. تُدار من <a href="#/rooms">إعداد الفصول</a>.</p></div>') +
       (adTab !== 'viewers' ? '' : '<div class="card"><h2>ما يراه المشاهدون</h2>' +

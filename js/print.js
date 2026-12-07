@@ -163,6 +163,13 @@
       if (!list.error) S.users = list.data || [];
       render();
       toast('أُنشئ الحساب — سلّم صاحبه اسم المستخدم وكلمة المرور المؤقتة');
+    } else if (e.target.id === 'lookuppin-form' && isAdmin()) {
+      var lp = document.getElementById('lookup-pin').value.trim();
+      if (lp.length < 4) return toast('الرمز 4 أحرف أو أرقام على الأقل.', true);
+      var lr = await sb.rpc('set_phone_lookup_pin', { p_pin: lp });
+      if (lr.error) return toast(/function|schema cache/i.test(lr.error.message || '') ? 'شغّل supabase/phone_lookup.sql مرة في محرر SQL' : (lr.error.message || 'تعذّر الحفظ'), true);
+      document.getElementById('lookup-pin').value = '';
+      toast('حُفظ الرمز — أعطه لمعلمي الأكاديمية فقط');
     } else if (e.target.id === 'defaultpw-form') {
       var pw = document.getElementById('default-pw').value;
       if (pw.length < 6) return toast('كلمة المرور الافتراضية يجب ألا تقل عن 6 أحرف.', true);

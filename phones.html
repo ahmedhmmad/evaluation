@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<script src="moved.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>لمن هذا الرقم؟</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* صفحة المعلمين: معرفة صاحب رقم يطلب الانضمام لمجموعة واتساب. بلا تسجيل دخول، برمز مرور موحّد (supabase/phone_lookup.sql) */
+  :root { --navy: #13306B; --gold: #C8A45D; --ivory: #FAF7F0; --line: #ECE6D8; --ink: #3F4656; --muted: #7E8494; --ok: #1E7B4C; --bad: #B3402F; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "IBM Plex Sans Arabic", system-ui, "Segoe UI", Tahoma, sans-serif; background: var(--ivory); color: var(--ink); line-height: 1.7; }
+  .page { max-width: 760px; margin: 24px auto; padding: 0 16px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin-bottom: 12px; }
+  h1 { color: var(--navy); font-size: 1.3rem; margin: 0 0 6px; }
+  form { display: flex; gap: 8px; flex-wrap: wrap; }
+  input { flex: 1; min-width: 180px; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  button { font: inherit; font-weight: 700; background: var(--navy); color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; cursor: pointer; }
+  button.link { background: none; color: var(--muted); padding: 0; font-weight: 400; text-decoration: underline; }
+  .hint { color: var(--muted); font-size: .9rem; }
+  .bad { color: var(--bad); font-weight: 700; }
+  .name { color: var(--navy); font-weight: 700; font-size: 1.08rem; }
+  .cls { color: var(--muted); font-size: .9rem; margin-inline-start: 6px; }
+  .ph { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; border-top: 1px dashed var(--line); padding: 6px 0; }
+  .ph:first-of-type { border-top: 0; }
+  .ph span { color: var(--muted); }
+  .ph a { color: var(--ink); font-weight: 600; text-decoration: none; direction: ltr; unicode-bidi: isolate; }
+  .ph.hit a { color: var(--ok); }
+  .ph.hit span::after { content: " ✓"; color: var(--ok); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="card" id="pin-card" hidden><h1>لمن هذا الرقم؟</h1>
+    <p class="hint" style="margin:0 0 10px">هذه الصفحة لمعلمي الأكاديمية. اكتب رمز المرور الموحّد.</p>
+    <form id="pf"><input id="pin" type="password" autocomplete="off" placeholder="رمز المرور" dir="ltr"><button>دخول</button></form>
+    <p id="pin-msg" class="bad" hidden></p></div>
+  <div id="main" hidden>
+    <div class="card"><h1>لمن هذا الرقم؟</h1>
+      <p class="hint" style="margin:0 0 10px">اكتب الرقم كاملًا أو آخر 4 أرقام منه على الأقل (بأي صيغة: 010… أو 10… أو 0020… أو +20…)، أو اكتب اسم الطالب أو اسم ولي الأمر.</p>
+      <form id="f"><input id="q" autocomplete="off" placeholder="رقم أو اسم" inputmode="search"><button>بحث</button></form>
+      <p style="margin:8px 0 0"><button class="link" id="out" type="button">خروج من هذا الجهاز</button></p></div>
+    <div id="root"></div>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.80.0/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  var KEY = 'phoneLookupPin';
+  var cfg = window.APP_CONFIG || {}, sb = window.supabase && cfg.SUPABASE_URL ? window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY) : null;
+  var $ = function (id) { return document.getElementById(id); };
+  var root = $('root');
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // نفس توحيد الرقم في phone_canon بقاعدة البيانات: لتمييز الرقم المطابق في النتيجة
+  function canon(p) {
+    return String(p || '').replace(/[٠-٩]/g, function (d) { return d.charCodeAt(0) - 0x660; }).replace(/[۰-۹]/g, function (d) { return d.charCodeAt(0) - 0x6F0; })
+      .replace(/\D/g, '').replace(/^00/, '').replace(/^(20|970|972)(?=\d{9})/, '').replace(/^0+/, '');
+  }
+  function pin() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function showPin(msg) {
+    $('main').hidden = true; $('pin-card').hidden = false;
+    $('pin-msg').hidden = !msg; $('pin-msg').textContent = msg || '';
+    $('pin').focus();
+  }
+  function showMain() { $('pin-card').hidden = true; $('main').hidden = false; $('q').focus(); }
+  var ERR = { nopin: 'لم يُحدَّد رمز المرور بعد. اطلبه من إدارة الأكاديمية.', locked: 'محاولات خاطئة كثيرة. حاول بعد ربع ساعة.', pin: 'رمز المرور غير صحيح.' };
+
+  async function call(p, q) {
+    if (!sb) return { error: 'conn' };
+    var r = await sb.rpc('phone_lookup', { p_pin: p, p_q: q });
+    return r.error ? { error: 'conn' } : (r.data || { error: 'conn' });
+  }
+
+  $('pf').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var p = $('pin').value.trim();
+    if (!p) return;
+    var d = await call(p, '');
+    if (ERR[d.error]) return showPin(ERR[d.error]);
+    if (d.error === 'conn') return showPin('تعذّر الاتصال. حاول مرة أخرى.');
+    try { localStorage.setItem(KEY, p); } catch (x) {}
+    $('pin').value = '';
+    showMain();
+  });
+
+  $('out').addEventListener('click', function () { try { localStorage.removeItem(KEY); } catch (x) {} root.innerHTML = ''; showPin(''); });
+
+  $('f').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var q = $('q').value.trim();
+    if (!q) return;
+    root.innerHTML = '<div class="card hint">جارٍ البحث…</div>';
+    var d = await call(pin(), q);
+    if (d.error === 'pin' || d.error === 'nopin') { try { localStorage.removeItem(KEY); } catch (x) {} return showPin(ERR[d.error]); }
+    if (ERR[d.error]) { root.innerHTML = '<div class="card bad">' + ERR[d.error] + '</div>'; return; }
+    if (d.error === 'short') { root.innerHTML = '<div class="card bad">اكتب 4 أرقام على الأقل (بعد الصفر الأول)، أو 3 حروف على الأقل من الاسم.</div>'; return; }
+    if (d.error) { root.innerHTML = '<div class="card bad">تعذّر الاتصال. حاول مرة أخرى.</div>'; return; }
+    var rows = d.rows || [], qd = /[A-Za-zء-ي]/.test(q) ? '' : canon(q);
+    if (!rows.length) { root.innerHTML = '<div class="card bad">لا يوجد طالب بهذا ' + (qd ? 'الرقم' : 'الاسم') + ' في سجلات الأكاديمية.</div>'; return; }
+    root.innerHTML = (rows.length >= 30 ? '<div class="card hint">تظهر أول 30 نتيجة فقط. اكتب المزيد لتضييق البحث.</div>' : '') + rows.map(function (x) {
+      var phones = [['جوال ولي الأمر', x.phone], ['الجوال البديل', x.alt_phone], ['واتساب الطالب', x.whatsapp], ['جوال الطالب', x.student_phone]]
+        .filter(function (p) { return canon(p[1]); }).map(function (p) {
+          var hit = qd && canon(p[1]).indexOf(qd) >= 0;
+          return '<div class="ph' + (hit ? ' hit' : '') + '"><span>' + p[0] + '</span><a href="tel:' + esc(String(p[1]).replace(/[^\d+]/g, '')) + '">' + esc(p[1]) + '</a></div>';
+        }).join('');
+      return '<div class="card"><div><span class="name">' + esc(x.full_name) + '</span><span class="cls">' + esc(x.class_name || 'بلا شعبة') + '</span></div>' +
+        (x.guardian_name ? '<div class="hint">ولي الأمر: ' + esc(x.guardian_name) + '</div>' : '') +
+        '<div style="margin-top:6px">' + (phones || '<div class="hint">لا توجد أرقام مسجلة.</div>') + '</div></div>';
+    }).join('');
+  });
+
+  if (pin()) showMain(); else showPin('');
+})();
+</script>
+</body>
+</html>
