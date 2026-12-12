@@ -102,17 +102,20 @@
     };
 
     var head = '<div class="page-head"><div><h1>الكشف المالي الشهري</h1><p>اكتب كل حركة من واقع الفواتير (وارد أو منصرف)، فيُحسب كشف الإيرادات والمصروفات التفصيلية وكشف الحركة بالرصيد التراكمي والملخص، ثم يُطبع أو يُصدَّر Excel أو يُؤرشف.</p></div></div>' +
-      '<div class="card"><div class="toolbar" style="align-items:flex-end;margin:0">' +
-        '<div style="width:11em"><label class="field" for="fr-month">الشهر</label><input type="month" id="fr-month" value="' + key + '" data-ro-ok></div>' +
-        '<div style="width:11em"><label class="field" for="fr-prep">تاريخ الإعداد</label><input type="date" id="fr-prep" data-fr="prepared_on" value="' + esc(d.prepared_on) + '"' + dis + '></div>' +
-        '<div style="width:12em"><label class="field" for="fr-open">الرصيد المرحَّل</label><input type="text" id="fr-open" data-fr="opening" inputmode="decimal" value="' + esc(d.opening) + '" placeholder="' + esc(frMoney(M.autoOpening)) + '"' + dis + '>' +
+      '<div class="card fr-bar"><div class="fr-fields">' +
+        '<div class="fr-f"><label class="field" for="fr-month">الشهر</label><input type="month" id="fr-month" value="' + key + '" data-ro-ok></div>' +
+        '<div class="fr-f"><label class="field" for="fr-open">الرصيد المرحَّل</label><input type="text" id="fr-open" data-fr="opening" inputmode="decimal" value="' + esc(d.opening) + '" placeholder="' + esc(frMoney(M.autoOpening)) + '"' + dis + '>' +
           '<div class="hint" style="margin:2px 0 0">تلقائي من الشهر السابق: ' + esc(frMoney(M.autoOpening)) + '</div></div>' +
-        '<div style="flex:1;min-width:160px" class="hint" id="fr-state">' + frStateText() + '</div>' +
+        '<div class="hint fr-state" id="fr-state">' + frStateText() + '</div>' +
+      '</div><div class="fr-acts">' +
         (edit ? '<button type="button" class="btn primary" data-frsave' + (u.saving ? ' disabled' : '') + '>حفظ</button>' : '') +
         '<button type="button" class="btn" data-frprint data-ro-ok>طباعة / PDF</button>' +
         '<button type="button" class="btn" data-frxlsx data-ro-ok>تصدير Excel</button>' +
         (arcAddCats().length ? '<button type="button" class="btn" data-arc-via="[data-frprint]" title="يحفظ ورقة الكشف كما هي في الأرشيف">أرشفة</button>' : '') +
-      '</div></div>';
+      '</div></div>' +
+      '<style>.fr-bar{display:flex;flex-direction:column;gap:14px}.fr-fields{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-start}' +
+      '.fr-f{width:13em}.fr-f input{height:40px;box-sizing:border-box}.fr-state{flex:1;min-width:180px;align-self:center;margin:0}' +
+      '.fr-acts{display:flex;flex-wrap:wrap;gap:10px;border-top:1px solid var(--line);padding-top:12px}</style>';
 
     var sum = '<div class="card"><h2>الملخص</h2><div class="table-wrap"><table class="grid" style="max-width:48em"><thead><tr><th>الرصيد المرحَّل</th><th>إجمالي الإيرادات</th><th>إجمالي المصروفات</th><th>المتبقي</th></tr></thead>' +
       '<tbody><tr style="font-weight:700;text-align:center"><td id="fr-s-open"></td><td id="fr-s-inc"></td><td id="fr-s-exp"></td><td id="fr-s-close"></td></tr></tbody></table></div>' +
@@ -184,7 +187,7 @@
     if (outside && !confirm('في ' + outside + ' سطر تاريخ خارج شهر ' + monthLabel(key) + '. حفظ على أي حال؟')) return;
     u.saving = true;
     render();
-    var r = await sb.from('financial_reports').upsert({ month: key, data: frClean(u.draft, key), updated_by: (S.profile && S.profile.full_name) || displayName(S.email), updated_at: new Date().toISOString() }).select().single();
+    var r = await sb.from('financial_reports').upsert({ month: key, data: Object.assign(frClean(u.draft, key), { prepared_on: todayISO() }), updated_by: (S.profile && S.profile.full_name) || displayName(S.email), updated_at: new Date().toISOString() }).select().single();
     u.saving = false;
     if (r.error) { render(); return fail(r.error); }
     u.data[key] = r.data;
@@ -268,23 +271,17 @@
         '<tr>' + heads.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody></table>';
     };
     var none = function (n) { return '<tr><td colspan="' + n + '" class="c">لا يوجد</td></tr>'; };
-    var head = reportHead('الكشف المالي الشهري — ' + M.label, [['الشهر', M.label], ['تاريخ الإعداد', dmy(M.prepared)]], { noIssueDate: true });
+    var head = reportHead('الكشف المالي الشهري — ' + M.label, [['الشهر', M.label]]);
     var body =
       tbl('الملخص', ['الرصيد المرحَّل', 'إجمالي الإيرادات', 'إجمالي المصروفات', 'المتبقي'],
         '<tr>' + c(frMoney(M.opening), true) + c(frMoney(M.inc), true) + c(frMoney(M.exp), true) + c(frMoney(M.closing), true) + '</tr>') +
-      tbl('الإيرادات', ['م', 'التاريخ', 'النوع', 'المصدر / الطريقة', 'البيان كما ورد', 'المبلغ (جنيه)'],
-        (M.ins.length ? M.ins.map(function (r, i) { return '<tr>' + c(i + 1) + c(r.date ? dmy(r.date) : '') + c(r.type) + c(r.method) + '<td>' + esc(r.desc) + '</td>' + c(frMoney(r.amount), true) + '</tr>'; }).join('') : none(6)) +
-        '<tr class="total"><td colspan="5">إجمالي الإيرادات</td>' + c(frMoney(M.inc)) + '</tr>', ['5%', '12%', '11%', '13%', '43%', '16%']) +
-      tbl('المصروفات التفصيلية', ['م', 'التاريخ', 'النوع', 'بيان المصروف', 'الفاتورة', 'المبلغ (جنيه)'],
-        (M.outs.length ? M.outs.map(function (r, i) { return '<tr>' + c(i + 1) + c(r.date ? dmy(r.date) : '') + c(r.type) + '<td>' + esc(r.desc) + '</td>' + c(frInvText(r)) + c(frMoney(r.amount), true) + '</tr>'; }).join('') : none(6)) +
-        '<tr class="total"><td colspan="5">إجمالي المصروفات</td>' + c(frMoney(M.exp)) + '</tr>', ['5%', '12%', '12%', '41%', '15%', '15%']) +
-      tbl('كشف الحركة الكامل', ['م', 'التاريخ', 'نوع الحركة', 'البيان', 'الوارد', 'المنصرف', 'الرصيد التراكمي'],
-        '<tr>' + c('') + c('') + c('') + '<td><b>الرصيد المرحَّل</b></td>' + c('') + c('') + c(frMoney(M.opening), true) + '</tr>' +
+      tbl('كشف الحركة', ['م', 'التاريخ', 'النوع', 'البيان', 'الفاتورة', 'الوارد', 'المنصرف', 'الرصيد'],
+        '<tr>' + c('') + c('') + c('') + '<td><b>الرصيد المرحَّل</b></td>' + c('') + c('') + c('') + c(frMoney(M.opening), true) + '</tr>' +
         M.ledger.map(function (r, i) {
-          return '<tr>' + c(i + 1) + c(r.date ? dmy(r.date) : '') + c(r.dir === 'in' ? 'داخل' : 'خارج') + '<td>' + esc(r.desc) + '</td>' +
+          return '<tr>' + c(i + 1) + c(r.date ? dmy(r.date) : '') + c(r.type) + '<td>' + esc(r.desc) + '</td>' + c(r.dir === 'out' ? frInvText(r) : '') +
             c(r.dir === 'in' ? frMoney(r.amount) : '') + c(r.dir === 'out' ? frMoney(r.amount) : '') + c(frMoney(r.bal), true) + '</tr>';
         }).join('') +
-        '<tr class="total"><td colspan="4">الإجمالي — المتبقي</td>' + c(frMoney(M.inc)) + c(frMoney(M.exp)) + c(frMoney(M.closing)) + '</tr>', ['5%', '12%', '9%', '38%', '12%', '12%', '12%']) +
+        '<tr class="total"><td colspan="5">الإجمالي — المتبقي</td>' + c(frMoney(M.inc)) + c(frMoney(M.exp)) + c(frMoney(M.closing)) + '</tr>', ['4%', '10%', '11%', '30%', '13%', '10%', '10%', '12%']) +
       (M.notes ? '<p style="margin:.3em 0 0"><b>ملاحظات:</b> ' + esc(M.notes) + '</p>' : '') +
       reportSigns([['معدّ الكشف', ''], [principalTitle(), principalName()]]);
     var cell = 'border:0;padding:0';
