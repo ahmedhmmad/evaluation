@@ -19,7 +19,15 @@
     var d = Object.assign({ prepared_on: todayISO(), opening: '', rows: [], notes: '' }, saved ? JSON.parse(JSON.stringify(saved)) : {});
     if (!Array.isArray(d.rows)) d.rows = [];
     d.rows = d.rows.map(function (r) { return Object.assign(frRowBlank(), r); });
+    frSortRows(d);
     return d;
+  }
+  // ترتيب ثابت بالتاريخ (ما بلا تاريخ في آخره بترتيب كتابته)
+  function frSortRows(d) {
+    d.rows = d.rows.map(function (r, i) { return [r, i]; }).sort(function (a, b) {
+      var x = a[0].date || '9999', y = b[0].date || '9999';
+      return x < y ? -1 : x > y ? 1 : a[1] - b[1];
+    }).map(function (p) { return p[0]; });
   }
   function frMonthEnd(key) { return addDays(shiftMonth(key, 1) + '-01', -1); }
 
@@ -185,6 +193,7 @@
     if (frNum(u.draft.opening) == null && String(u.draft.opening).trim()) return toast('الرصيد المرحَّل غير صحيح', true);
     var outside = u.draft.rows.filter(function (r) { return r.date && (r.date < key + '-01' || r.date > end); }).length;
     if (outside && !confirm('في ' + outside + ' سطر تاريخ خارج شهر ' + monthLabel(key) + '. حفظ على أي حال؟')) return;
+    frSortRows(u.draft);
     u.saving = true;
     render();
     var r = await sb.from('financial_reports').upsert({ month: key, data: Object.assign(frClean(u.draft, key), { prepared_on: todayISO() }), updated_by: (S.profile && S.profile.full_name) || displayName(S.email), updated_at: new Date().toISOString() }).select().single();
@@ -215,6 +224,12 @@
       if (/\.dir$/.test(el.getAttribute('data-fr'))) return render();
       return frRefreshCalc();
     }
+    if (e.target.matches && e.target.matches('input[data-fr$=".date"]') && frUi().draft) {
+      frSet(e.target.getAttribute('data-fr'), e.target.value);
+      frUi().dirty = true;
+      frSortRows(frUi().draft);
+      return render();
+    }
     if (e.target.id !== 'fr-month') return;
     var u = frUi(), v = e.target.value;
     if (!/^\d{4}-\d{2}$/.test(v) || v === u.month) return;
@@ -241,10 +256,7 @@
       return;
     }
     if (e.target.closest('[data-frsort]')) {
-      u.draft.rows = u.draft.rows.map(function (r, i) { return [r, i]; }).sort(function (a, b) {
-        var x = a[0].date || '9999', y = b[0].date || '9999';
-        return x < y ? -1 : x > y ? 1 : a[1] - b[1];
-      }).map(function (p) { return p[0]; });
+      frSortRows(u.draft);
       u.dirty = true;
       return render();
     }
