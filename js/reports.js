@@ -87,6 +87,13 @@
   // يوم اعتماد التسجيل النهائي (لمن لم يُعتمد بعد: لا يوم)
   function repRegDay(x) { return stStatus(x) === 'final' && x.finalized_at ? String(x.finalized_at).slice(0, 10) : ''; }
 
+  // مفصول فصلًا نهائيًا ثم أُلغي القرار وعاد (سجلّ الفصل محفوظ في details.expulsion_log)
+  function repWasExpelled(x) { var l = x && x.details && x.details.expulsion_log; return Array.isArray(l) && l.length > 0; }
+  function repExpelInfo(x) {
+    var l = (x.details || {}).expulsion_log || [], e = l[l.length - 1] || {};
+    return (e.from ? 'فُصل من ' + dmy(String(e.from).slice(0, 10)) : 'فُصل') + (e.undone_at ? '، وعاد ' + dmy(String(e.undone_at).slice(0, 10)) : '');
+  }
+
   function repState() {
     if (!ui.rep) ui.rep = { scope: 'enrolled', filters: [], g1: 'class_name', g2: 'gender', cols: ['full_name', 'national_id', 'class_name', 'gender'], title: '' };
     return ui.rep;
@@ -177,6 +184,12 @@
       if (fd && fl.v != null) list = list.filter(function (x) { return fd.get(x) === fl.v; });
     });
     list = list.slice().sort(function (a, b) { return classRank(a.class_name) - classRank(b.class_name) || String(a.class_name || '').localeCompare(String(b.class_name || ''), 'ar') || a.full_name.localeCompare(b.full_name, 'ar'); });
+    // عند تحديد فترة التسجيل النهائي: من فُصل ثم عاد يُستثنى من الكشف ويُعرض في بند مستقل
+    var returned = [];
+    if (r.regFrom || r.regTo) {
+      returned = list.filter(repWasExpelled);
+      list = list.filter(function (x) { return !repWasExpelled(x); });
+    }
     var g1 = repField(r.g1, fields), g2 = r.g2 && r.g2 !== r.g1 ? repField(r.g2, fields) : null;
     var stats = null;
     if (g1) {
@@ -189,7 +202,7 @@
       });
       stats = { g1: g1, g2: g2, rows: rows, cols: cols, cell: cell, rowT: rowT, colT: colT };
     }
-    return { fields: fields, list: list, stats: stats };
+    return { fields: fields, list: list, returned: returned, stats: stats };
   }
 
   function repDesc(res) {
@@ -261,6 +274,10 @@
         return '<tr><td style="white-space:nowrap">' + (i + 1) + '</td>' + cols.map(function (c) { return '<td' + (repNoWrap(c.k) ? ' style="white-space:nowrap"' : '') + '>' + esc(c.get(x)) + (c.k === 'full_name' ? rsvMark(x) : '') + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>' + (res.list.length > LIMIT ? '<p class="st-count">يُعرض أول ' + LIMIT + ' من ' + res.list.length + '؛ الطباعة والتصدير يشملان الجميع.</p>' : '')
       : '<div class="empty">لا يوجد طلاب مطابقون.</div>';
+    var retHtml = res.returned.length ? '<div class="card"><h2>المفصولون الذين عادوا (' + res.returned.length + ')</h2><p class="hint" style="margin:0 0 6px">فُصلوا ثم أُلغي قرار فصلهم وأُعيد اعتماد تسجيلهم في هذه الفترة؛ لا يدخلون في العدد ولا الإحصائية أعلاه.</p><div class="table-wrap"><table class="grid"><thead><tr><th>م</th>' + cols.map(function (c) { return '<th>' + esc(c.label) + '</th>'; }).join('') + '<th>الفصل</th></tr></thead><tbody>' +
+      res.returned.map(function (x, i) {
+        return '<tr><td style="white-space:nowrap">' + (i + 1) + '</td>' + cols.map(function (c) { return '<td' + (repNoWrap(c.k) ? ' style="white-space:nowrap"' : '') + '>' + esc(c.get(x)) + '</td>'; }).join('') + '<td>' + esc(repExpelInfo(x)) + '</td></tr>';
+      }).join('') + '</tbody></table></div></div>' : '';
     var repTab = vtab('rep', 'stats');
     app.innerHTML = tabs('reports') +
       '<div class="card"><h2>التقرير</h2>' +
@@ -284,7 +301,7 @@
       '<div class="stats"><div class="card stat"><span class="lbl">عدد الطلاب</span><span class="num">' + res.list.length + '</span><span class="sub">' + esc(repDesc(res).map(function (p) { return p[1]; }).join(' · ')) + '</span></div></div>' +
       (statsHtml ? vtabsHtml('rep', 'stats', [['stats', 'الإحصائية'], ['list', 'الكشف', res.list.length]]) : '') +
       (statsHtml && repTab === 'stats' ? '<div class="card"><h2>الإحصائية' + (s ? ' — ' + esc(s.g1.label) + (s.g2 ? ' × ' + esc(s.g2.label) : '') : '') + '</h2>' + statsHtml + '</div>' : '') +
-      (!statsHtml || repTab === 'list' ? '<div class="card"><h2>الكشف (' + res.list.length + ')</h2>' + listHtml + '</div>' : '') + repRefHtml(res);
+      (!statsHtml || repTab === 'list' ? '<div class="card"><h2>الكشف (' + res.list.length + ')</h2>' + listHtml + '</div>' : '') + retHtml + repRefHtml(res);
   }
 
   function repRefHtml(res) {
@@ -325,6 +342,13 @@
       }), tail));
       ws2['!cols'] = [{ wch: 5 }].concat(cols.map(function (c) { return { wch: c.k === 'full_name' ? 32 : c.k === 'address' ? 40 : 16 }; }));
       XLSX.utils.book_append_sheet(wb, ws2, 'الكشف');
+      if (res.returned.length) {
+        var wsR = XLSX.utils.aoa_to_sheet(head.concat([['المفصولون الذين عادوا (' + res.returned.length + ') — غير داخلين في العدد أعلاه'], ['م'].concat(cols.map(function (c) { return c.label; }), ['الفصل'])], res.returned.map(function (x, i) {
+          return [i + 1].concat(cols.map(function (c) { return c.get(x); }), [repExpelInfo(x)]);
+        })));
+        wsR['!cols'] = [{ wch: 5 }].concat(cols.map(function (c) { return { wch: c.k === 'full_name' ? 32 : 16 }; }), [{ wch: 30 }]);
+        XLSX.utils.book_append_sheet(wb, wsR, 'المفصولون العائدون');
+      }
       if (ma.length) {
         var wsM = XLSX.utils.aoa_to_sheet(head.concat(ma));
         wsM['!cols'] = [{ wch: 18 }, { wch: 12 }, { wch: 14 }, { wch: 10 }];
@@ -375,7 +399,11 @@
         var sum = row[0] === 'المجموع الكلي';
         return '<tr' + (sum ? ' class="total"' : '') + '><td' + nw + '>' + esc(row[0]) + '</td><td class="c" dir="ltr"' + nw + '>' + esc(row[1]) + '</td><td class="c"' + nw + '>' + row[2] + '</td><td class="c"' + nw + '>' + esc(row[3]) + '</td><td>' + esc(row[4]) + '</td></tr>';
       }).join('') + '</tbody></table>' : '';
-    sheet.innerHTML = '<img class="wm" src="' + REPORT.logo + '" alt="">' + statsTable + (res.list.length ? listTable : '') + refTable;
+    var retTable = res.returned.length ? '<div class="rsec" style="margin-top:1em">المفصولون الذين عادوا (' + res.returned.length + ')</div><table class="rz"><thead><tr><th style="white-space:nowrap;padding-inline:.25em">م</th>' + cols.map(function (c) { return '<th>' + esc(c.label) + '</th>'; }).join('') + '<th>الفصل</th></tr></thead><tbody>' +
+      res.returned.map(function (x, i) {
+        return '<tr><td class="c" style="white-space:nowrap;padding-inline:.25em">' + (i + 1) + '</td>' + cols.map(function (c) { return '<td' + (c.k === 'full_name' || c.k === 'address' ? '' : ' class="c"') + ' style="white-space:nowrap">' + esc(c.get(x)) + '</td>'; }).join('') + '<td>' + esc(repExpelInfo(x)) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '';
+    sheet.innerHTML = '<img class="wm" src="' + REPORT.logo + '" alt="">' + statsTable + (res.list.length ? listTable : '') + retTable + refTable;
   }
 
   app.addEventListener('click', function (e) {
