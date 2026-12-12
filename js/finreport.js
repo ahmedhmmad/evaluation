@@ -23,9 +23,16 @@
     return d;
   }
   // ترتيب ثابت بالتاريخ (ما بلا تاريخ في آخره بترتيب كتابته)
+  // مفتاح ترتيب من أي صيغة تاريخ (٢٠٢٦-١١-٠٣ أو 3/11/2026 …) إلى yyyy-mm-dd؛ ما لا يُقرأ في آخر القائمة
+  function frDateKey(v) {
+    var x = latinDigits(String(v == null ? '' : v)), m;
+    if ((m = x.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2);
+    if ((m = x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})/))) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    return '9999';
+  }
   function frSortRows(d) {
     d.rows = d.rows.map(function (r, i) { return [r, i]; }).sort(function (a, b) {
-      var x = a[0].date || '9999', y = b[0].date || '9999';
+      var x = frDateKey(a[0].date), y = frDateKey(b[0].date);
       return x < y ? -1 : x > y ? 1 : a[1] - b[1];
     }).map(function (p) { return p[0]; });
   }
@@ -76,7 +83,7 @@
       return { i: i, date: t(r.date), dir: r.dir === 'in' ? 'in' : 'out', type: t(r.type), method: t(r.method), desc: t(r.desc), amount: frNum(r.amount), inv: r.inv, inv_no: t(r.inv_no) };
     }).filter(function (r) { return r.amount != null || r.desc; });
     // ترتيب بالتاريخ ثابت (ما بلا تاريخ في آخره بترتيب كتابته)
-    rows.sort(function (a, b) { return (a.date || '9999') < (b.date || '9999') ? -1 : (a.date || '9999') > (b.date || '9999') ? 1 : a.i - b.i; });
+    rows.sort(function (a, b) { var x = frDateKey(a.date), y = frDateKey(b.date); return x < y ? -1 : x > y ? 1 : a.i - b.i; });
     var opening = frNum(d.opening), autoOpen = frAutoOpening(key);
     if (opening == null) opening = autoOpen;
     var bal = opening, inc = 0, exp = 0;
