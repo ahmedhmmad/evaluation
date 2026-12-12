@@ -36,6 +36,20 @@
       return x < y ? -1 : x > y ? 1 : a[1] - b[1];
     }).map(function (p) { return p[0]; });
   }
+  // يقبل: 4 (يوم الشهر المعروض)، 4/11، 4/11/2026، 2026-11-04 ← yyyy-mm-dd؛ '' للفراغ، null لما لا يُقرأ
+  function frParseDate(v, key) {
+    var x = latinDigits(String(v == null ? '' : v)).replace(/\s/g, ''), m, d, mo, y;
+    if (!x) return '';
+    if (/^\d{1,2}$/.test(x)) { d = +x; mo = +key.slice(5); y = +key.slice(0, 4); }
+    else if ((m = x.match(/^(\d{1,2})[-\/.](\d{1,2})$/))) { d = +m[1]; mo = +m[2]; y = +key.slice(0, 4); }
+    else if ((m = x.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2}|\d{4})$/))) { d = +m[1]; mo = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+    else if ((m = x.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})$/))) { y = +m[1]; mo = +m[2]; d = +m[3]; }
+    else return null;
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(y, mo, 0).getDate()) return null;
+    return y + '-' + ('0' + mo).slice(-2) + '-' + ('0' + d).slice(-2);
+  }
+  function frOutside(date, key) { var k = frDateKey(date); return k !== '9999' && k.slice(0, 7) !== key; }
+  function frBadDates(d, key) { return d.rows.filter(function (r) { return frOutside(r.date, key); }).length; }
   function frMonthEnd(key) { return addDays(shiftMonth(key, 1) + '-01', -1); }
 
   async function frLoad(key) {
@@ -140,10 +154,11 @@
       '<datalist id="fr-in-types">' + FR_IN_TYPES.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
       '<datalist id="fr-out-types">' + FR_OUT_TYPES.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
       '<datalist id="fr-methods">' + FR_METHODS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>' +
+      (frBadDates(d, key) ? '<div class="hint" style="color:var(--danger,#B4493F);margin:0 0 8px"><b>' + frBadDates(d, key) + ' حركة بتاريخ خارج شهر ' + esc(monthLabel(key)) + '</b> (غالبًا خطأ في السنة، مثل 2006 بدل 2026) فتظهر في أول القائمة أو آخرها عند الترتيب. ' + (edit ? '<button type="button" class="btn" data-frfixdates>نقلها إلى الشهر مع إبقاء اليوم</button>' : '') + '</div>' : '') +
       (d.rows.length ? '<div class="table-wrap"><table class="grid"><thead><tr><th style="width:3em">م</th><th style="width:10em">التاريخ</th><th style="width:7em">الحركة</th><th style="width:10em">النوع</th><th style="width:8em">الطريقة</th>' +
         '<th style="min-width:16em">البيان</th><th style="width:8em">المبلغ (جنيه)</th><th style="width:9em">الفاتورة</th><th style="width:7em">رقم الفاتورة</th><th></th></tr></thead><tbody>' +
         d.rows.map(function (r, i) {
-          return '<tr><td>' + (i + 1) + '</td><td>' + '<input type="date" data-fr="rows.' + i + '.date" value="' + esc(r.date) + '"' + dis + '></td>' +
+          return '<tr><td>' + (i + 1) + '</td><td>' + '<input type="text" inputmode="numeric" data-fr="rows.' + i + '.date" data-frdate value="' + esc(r.date ? dmy(frDateKey(r.date) === '9999' ? '' : frDateKey(r.date)) || r.date : '') + '" placeholder="اليوم" style="text-align:center"' + (frOutside(r.date, key) ? ' style="border-color:var(--danger,#B4493F);background:#fdf3f2" title="التاريخ خارج شهر ' + esc(monthLabel(key)) + '"' : '') + dis + '></td>' +
             '<td>' + sel('rows.' + i + '.dir', r.dir, [['in', 'وارد'], ['out', 'منصرف']]) + '</td>' +
             '<td>' + inp('rows.' + i + '.type', r.type, ' list="' + (r.dir === 'in' ? 'fr-in-types' : 'fr-out-types') + '"') + '</td>' +
             '<td>' + inp('rows.' + i + '.method', r.method, ' list="fr-methods"') + '</td>' +
@@ -216,7 +231,7 @@
     if (location.hash !== '#/finreport') return;
     var el = e.target.closest('[data-fr]');
     // القوائم المنسدلة في change
-    if (!el || el.tagName === 'SELECT' || !frUi().draft) return;
+    if (!el || el.tagName === 'SELECT' || el.hasAttribute('data-frdate') || !frUi().draft) return;
     frSet(el.getAttribute('data-fr'), el.value);
     frUi().dirty = true;
     frRefreshCalc();
@@ -231,8 +246,10 @@
       if (/\.dir$/.test(el.getAttribute('data-fr'))) return render();
       return frRefreshCalc();
     }
-    if (e.target.matches && e.target.matches('input[data-fr$=".date"]') && frUi().draft) {
-      frSet(e.target.getAttribute('data-fr'), e.target.value);
+    if (e.target.matches && e.target.matches('input[data-frdate]') && frUi().draft) {
+      var iso = frParseDate(e.target.value, frUi().month);
+      if (iso === null) { toast('تاريخ غير مفهوم. اكتب اليوم فقط (مثل 4) أو 4/11 أو 4/11/2026', true); return render(); }
+      frSet(e.target.getAttribute('data-fr'), iso);
       frUi().dirty = true;
       frSortRows(frUi().draft);
       return render();
@@ -261,6 +278,18 @@
       var ins = app.querySelectorAll('[data-fr$=".desc"]');
       if (ins.length) ins[ins.length - 1].focus();
       return;
+    }
+    if (e.target.closest('[data-frfixdates]')) {
+      var last = Number(frMonthEnd(u.month).slice(8)), fixed = 0;
+      u.draft.rows.forEach(function (r) {
+        if (!frOutside(r.date, u.month)) return;
+        var day = Number(frDateKey(r.date).slice(8));
+        if (day >= 1 && day <= last) { r.date = u.month + '-' + ('0' + day).slice(-2); fixed++; }
+      });
+      u.dirty = true;
+      frSortRows(u.draft);
+      toast('نُقلت ' + fixed + ' حركة إلى شهر ' + monthLabel(u.month) + '، راجعها ثم احفظ');
+      return render();
     }
     if (e.target.closest('[data-frsort]')) {
       frSortRows(u.draft);
