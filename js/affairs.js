@@ -1561,6 +1561,7 @@
     var pItem = function (v, label, ns, title) { return '<button type="button" class="btn" data-ro-ok data-tgprint="' + esc(v) + '"' + (ns ? ' data-tgnosubj' : '') + (title ? ' title="' + title + '"' : '') + '>' + label + '</button>'; };
     var printMenu = menuHtml('طباعة',
       pItem(u.term, 'كشف ' + esc(tShort(u.term))) + (terms.length > 1 ? pItem('*', 'كشف الفصلين معًا') : '') +
+      '<hr><p class="hint">بالدرجات المرصودة</p>' + pItem('F|' + u.term, 'كشف ' + esc(tShort(u.term)) + ' بالدرجات') + (terms.length > 1 ? pItem('F|*', 'كشف الفصلين بالدرجات') : '') +
       (staffView ? '<hr><p class="hint">للإدارة</p>' + pItem(u.term, 'كشف بلا مبحث — ' + esc(tShort(u.term)), true, 'كشف الشعبة نفسه، والمبحث والمعلم نقاط تُكتب باليد') +
         pItem('ALL|' + u.term, 'كل كشوف المعلمين — ' + esc(tShort(u.term)), false, 'كشف لكل شعبة ومبحث باسم معلمه، كلٌّ في صفحة، في ملف واحد') +
         (terms.length > 1 ? pItem('ALL|*', 'كل كشوف المعلمين — الفصلين', false, 'كشف لكل شعبة ومبحث للفصلين معًا') : '') : ''));
@@ -1647,8 +1648,11 @@
     }).join('') : '<p>لا شعب ولا طلاب.</p>';
     Array.prototype.forEach.call(sheet.querySelectorAll('.gsec'), function (sec) { sec.setAttribute('data-gfill', sec.getAttribute('data-gfill')); gradeSheetFill(sec); });
   }
+  // «بالدرجات»: بادئة F| على الفصل تطبع الدرجات المحفوظة في الخانات بدل تركها فارغة (tgPrintGrades تُجلب قبل الطباعة)
+  var tgPrintGrades = {};
   function buildGradeSheet(term) {
     if (/^ALL\|/.test(term)) return buildAllGradeSheets(term.slice(4));
+    var filled = /^F\|/.test(term); if (filled) term = term.slice(2);
     var u = tgUi(), parts = u.key.split('\u0001'), cls = parts[0], subj = parts[1] || '';
     var terms = []; TG.items.forEach(function (x) { if (terms.indexOf(x.term) < 0) terms.push(x.term); });
     var both = term === '*', groups = (both ? terms : [term]).map(function (t) {
@@ -1677,6 +1681,18 @@
       ths = '<tr><th style="width:2.2em">م</th><th>اسم الطالب</th>' + g0.items.map(function (x) { return '<th class="c">' + esc(x.name) + sub(x.max_score) + '</th>'; }).join('') + '<th class="c">المجموع' + sub(g0.max) + '</th></tr>';
     }
     var empty = new Array(nData + 1).join('<td></td>');
+    var num = function (v) { return Math.round(v * 100) / 100; };
+    var scoreCells = function (st) {
+      var out = '', sums = [];
+      groups.forEach(function (g) {
+        var tot = 0, any = false;
+        g.items.forEach(function (it) { var v = tgPrintGrades[st.id + '|' + it.id]; if (v != null && v !== '') { tot += Number(v); any = true; out += '<td class="c">' + num(Number(v)) + '</td>'; } else out += '<td></td>'; });
+        out += '<td class="c"><b>' + (any ? num(tot) : '') + '</b></td>';
+        if (any) sums.push(tot);
+      });
+      if (both) out += '<td class="c"><b>' + (sums.length ? num(sums.reduce(function (a, b) { return a + b; }, 0) / groups.length) : '') + '</b></td>';
+      return out;
+    };
     sheet.className = 'ls';
     sheet.setAttribute('data-nosign', '1');
     sheet.style.paddingTop = '12mm'; // صفحة واحدة بلا صف الهامش المتكرر
@@ -1686,7 +1702,7 @@
     // خطوط الجدول داكنة، واسم الطالب 13pt على الأقل مهما صغُر خط الكشف ليتسع
     sheet.innerHTML = '<style>#print-sheet table.gsheet th,#print-sheet table.gsheet tbody td{border:1pt solid #000!important}#print-sheet table.gsheet td.gname{font-size:11pt!important;white-space:nowrap}' + (both ? '#print-sheet table.gsheet{width:100%;table-layout:fixed}#print-sheet table.gsheet td.gname{font-size:10pt!important;overflow:hidden}#print-sheet table.gsheet thead th{font-size:8.5pt!important;padding:1px 2px!important;overflow-wrap:break-word;word-break:normal}#print-sheet table.gsheet tbody td{padding-left:2px!important;padding-right:2px!important}' : '') + '#print-sheet table.gsheet thead th{background:#d9d9d9!important;color:#000!important}#print-sheet table.gsheet tbody td{padding-top:0!important;padding-bottom:0!important}</style>' +
       head + '<table class="rz gsheet">' + (both ? '<colgroup><col style="width:4%"><col style="width:27%">' + new Array(nData + 1).join('<col style="width:' + (69 / nData).toFixed(2) + '%">') + '</colgroup>' : '') + '<thead>' + ths + '</thead><tbody>' +
-      studs.map(function (x, i) { return '<tr style="height:2.1em"><td class="c">' + (i + 1) + '</td><td class="gname"><b>' + esc(x.full_name) + '</b></td>' + empty + '</tr>'; }).join('') +
+      studs.map(function (x, i) { return '<tr style="height:2.1em"><td class="c">' + (i + 1) + '</td><td class="gname"><b>' + esc(x.full_name) + '</b></td>' + (filled ? scoreCells(x) : empty) + '</tr>'; }).join('') +
       '</tbody></table>' +
       reportSigns([['معلم المبحث', teacher], ['المشرف التربوي', supervisorName()], [principalTitle(), principalName()]], true);
   }
@@ -1712,7 +1728,20 @@
       if (e.target.closest('[data-tgsave]')) return tgSave();
       if (e.target.closest('[data-tggx]')) return tgGradesXlsx();
       var tp = e.target.closest('[data-tgprint]');
-      if (tp) { tgUi().noSubj = tp.hasAttribute('data-tgnosubj'); pendingTgSheet = tp.getAttribute('data-tgprint'); return printNow(); }
+      if (tp) {
+        var tv = tp.getAttribute('data-tgprint'), tu = tgUi();
+        tu.noSubj = tp.hasAttribute('data-tgnosubj');
+        if (!/^F\|/.test(tv)) { pendingTgSheet = tv; return printNow(); }
+        // بالدرجات: تُجلب درجات المبحث كلها (الفصلان)، ثم تُغطّى بما كُتب ولم يُحفظ بعد
+        var tsubj = tu.key.split('\u0001')[1] || '';
+        return sb.from('grades').select('student_id, item_id, score').eq('subject', tsubj).limit(20000).then(function (r) {
+          if (r.error) return toast('تعذّر جلب الدرجات: ' + r.error.message, true);
+          tgPrintGrades = {};
+          (r.data || []).forEach(function (g) { tgPrintGrades[g.student_id + '|' + g.item_id] = g.score; });
+          Object.keys(tu.draft || {}).forEach(function (k) { if (tu.draft[k] === '') delete tgPrintGrades[k]; else tgPrintGrades[k] = tu.draft[k]; });
+          pendingTgSheet = tv; printNow();
+        });
+      }
     }
   });
   document.addEventListener('change', function (e) {
