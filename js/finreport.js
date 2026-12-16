@@ -1,6 +1,6 @@
 'use strict';
   /* ---------- الكشف المالي الشهري (#/finreport) ----------
-     على نمط figma/Finanicial Statement.xlsx: تُكتب الحركات من واقع الفواتير (وارد أو منصرف: التاريخ، النوع، الطريقة، البيان،
+     على نمط figma/Finanicial Statement.xlsx: تُكتب الحركات من واقع الفواتير (وارد أو مصروف: التاريخ، النوع، الطريقة، البيان،
      المبلغ، الفاتورة)، فيُحسب منها كشف الإيرادات، والمصروفات التفصيلية، وكشف الحركة الكامل بالرصيد التراكمي، والملخص.
      الرصيد المرحَّل من الشهر السابق تلقائي (المتبقي المحفوظ للشهر السابق) ويمكن استبداله.
      يُحفظ لكل شهر في financial_reports (supabase/financial_reports.sql)؛ يعدّله المدير العام ويراه المدير.
@@ -130,7 +130,7 @@
       return '<select data-fr="' + path + '"' + dis + '>' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(val) === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>';
     };
 
-    var head = '<div class="page-head"><div><h1>الكشف المالي الشهري</h1><p>اكتب كل حركة من واقع الفواتير (وارد أو منصرف)، فيُحسب كشف الإيرادات والمصروفات التفصيلية وكشف الحركة بالرصيد التراكمي والملخص، ثم يُطبع أو يُصدَّر Excel أو يُؤرشف.</p></div></div>' +
+    var head = '<div class="page-head"><div><h1>الكشف المالي الشهري</h1><p>اكتب كل حركة من واقع الفواتير (وارد أو مصروف)، فيُحسب كشف الإيرادات والمصروفات التفصيلية وكشف الحركة بالرصيد التراكمي والملخص، ثم يُطبع أو يُصدَّر Excel أو يُؤرشف.</p></div></div>' +
       '<div class="card fr-bar"><div class="fr-fields">' +
         '<div class="fr-f"><label class="field" for="fr-month">الشهر</label><input type="month" id="fr-month" value="' + key + '" data-ro-ok></div>' +
         '<div class="fr-f"><label class="field" for="fr-open">الرصيد المرحَّل</label><input type="text" id="fr-open" data-fr="opening" inputmode="decimal" value="' + esc(d.opening) + '" placeholder="' + esc(frMoney(M.autoOpening)) + '"' + dis + '>' +
@@ -159,7 +159,7 @@
         '<th style="min-width:16em">البيان</th><th style="width:8em">المبلغ (جنيه)</th><th style="width:9em">الفاتورة</th><th style="width:7em">رقم الفاتورة</th><th></th></tr></thead><tbody>' +
         d.rows.map(function (r, i) {
           return '<tr><td>' + (i + 1) + '</td><td>' + '<input type="text" inputmode="numeric" data-fr="rows.' + i + '.date" data-frdate value="' + esc(r.date ? dmy(frDateKey(r.date) === '9999' ? '' : frDateKey(r.date)) || r.date : '') + '" placeholder="اليوم" style="text-align:center"' + (frOutside(r.date, key) ? ' style="border-color:var(--danger,#B4493F);background:#fdf3f2" title="التاريخ خارج شهر ' + esc(monthLabel(key)) + '"' : '') + dis + '></td>' +
-            '<td>' + sel('rows.' + i + '.dir', r.dir, [['in', 'وارد'], ['out', 'منصرف']]) + '</td>' +
+            '<td>' + sel('rows.' + i + '.dir', r.dir, [['in', 'وارد'], ['out', 'مصروف']]) + '</td>' +
             '<td>' + inp('rows.' + i + '.type', r.type, ' list="' + (r.dir === 'in' ? 'fr-in-types' : 'fr-out-types') + '"') + '</td>' +
             '<td>' + inp('rows.' + i + '.method', r.method, ' list="fr-methods"') + '</td>' +
             '<td>' + inp('rows.' + i + '.desc', r.desc, ' placeholder="البيان كما ورد"') + '</td>' +
@@ -170,9 +170,9 @@
               : edit ? '<button type="button" class="btn" data-frcu="' + i + '" title="يضيف الصنف إلى صفحة العهد">تحويل إلى عهدة</button> ' : '') : '') +
             (edit ? '<button type="button" class="btn danger" data-frdel="' + i + '" title="حذف السطر">×</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="empty">لا حركات لهذا الشهر بعد.</div>') +
-      (edit ? '<div class="toolbar" style="margin-top:8px"><button type="button" class="btn" data-fradd="in">+ وارد</button><button type="button" class="btn" data-fradd="out">+ منصرف</button>' +
+      (edit ? '<div class="toolbar" style="margin-top:8px"><button type="button" class="btn" data-fradd="in">+ وارد</button><button type="button" class="btn" data-fradd="out">+ مصروف</button>' +
         (d.rows.length > 1 ? '<button type="button" class="btn" data-frsort>ترتيب حسب التاريخ</button>' : '') + '</div>' : '') +
-      '<p class="hint">الوارد: استلام (من الإدارة أو المؤسسة) أو تحصيل (مثل إيراد المقصف). المنصرف: كل مصروف بفاتورته، واذكر في البيان من اشترى ومن أي إيراد دُفع. الكشف المطبوع يرتّب الحركات بالتاريخ.</p>' +
+      '<p class="hint">الوارد: استلام (من الإدارة أو المؤسسة) أو تحصيل (مثل إيراد المقصف). المصروف: كل مصروف بفاتورته، واذكر في البيان من اشترى ومن أي إيراد دُفع. الكشف المطبوع يرتّب الحركات بالتاريخ.</p>' +
       '<label class="field" for="fr-notes">ملاحظات أسفل الكشف</label><input type="text" id="fr-notes" data-fr="notes" value="' + esc(d.notes) + '"' + dis + '></div>';
 
     app.innerHTML = head + sum + list + (saved ? '' : '<p class="hint">لم يُحفظ كشف هذا الشهر بعد.</p>');
@@ -190,7 +190,7 @@
     set('fr-s-inc', frMoney(M.inc));
     set('fr-s-exp', frMoney(M.exp));
     set('fr-s-close', frMoney(M.closing));
-    set('fr-s-count', 'الحركات: ' + M.ins.length + ' وارد، ' + M.outs.length + ' منصرف.');
+    set('fr-s-count', 'الحركات: ' + M.ins.length + ' وارد، ' + M.outs.length + ' مصروف.');
     var st = document.getElementById('fr-state');
     if (st) st.innerHTML = frStateText();
   }
@@ -229,7 +229,7 @@
     render();
   }
 
-  /* تحويل صنف منصرف إلى عهدة: يُضاف إلى صفحة العهد (custody_items) بالاسم والعدد، وملاحظته مصدره من الكشف،
+  /* تحويل صنف مصروف إلى عهدة: يُضاف إلى صفحة العهد (custody_items) بالاسم والعدد، وملاحظته مصدره من الكشف،
      ويُعلَّم السطر برقم العهدة فلا يُحوَّل مرتين، ثم يُحفظ الكشف */
   var frCuBusy = false;
   async function frToCustody(i) {
@@ -354,7 +354,7 @@
     var body =
       tbl('الملخص', ['الرصيد المرحَّل', 'إجمالي الإيرادات', 'إجمالي المصروفات', 'المتبقي'],
         '<tr>' + c(frMoney(M.opening), true) + c(frMoney(M.inc), true) + c(frMoney(M.exp), true) + c(frMoney(M.closing), true) + '</tr>') +
-      tbl('كشف الحركة', ['م', 'التاريخ', 'النوع', 'البيان', 'الفاتورة', 'الوارد', 'المنصرف', 'الرصيد'],
+      tbl('كشف الحركة', ['م', 'التاريخ', 'النوع', 'البيان', 'الفاتورة', 'الوارد', 'المصروف', 'الرصيد'],
         '<tr>' + c('') + c('') + c('') + '<td><b>الرصيد المرحَّل</b></td>' + c('') + c('') + c('') + c(frMoney(M.opening), true) + '</tr>' +
         M.ledger.map(function (r, i) {
           return '<tr>' + c(i + 1) + c(r.date ? dmy(r.date) : '') + c(r.type) + '<td>' + esc(r.desc) + '</td>' + c(r.dir === 'out' ? frInvText(r) : '') +
@@ -388,7 +388,7 @@
       var outEnd = h0 + outRows.length;
       var wsOut = sheetOf(top.concat([['م', 'التاريخ', 'النوع', 'بيان المصروف', 'الفاتورة', 'المبلغ (جنيه)']], outRows,
         [['', '', '', 'إجمالي المصروفات', '', { t: 'n', v: M.exp, f: outRows.length ? 'SUM(F' + (h0 + 1) + ':F' + outEnd + ')' : '0' }]]), [5, 12, 14, 60, 22, 14]);
-      // كشف الحركة الكامل: الرصيد التراكمي = السابق + الوارد − المنصرف
+      // كشف الحركة الكامل: الرصيد التراكمي = السابق + الوارد − المصروف
       var lFirst = h0 + 1; // صف الرصيد المرحَّل
       var lRows = [['', '', '', 'الرصيد المرحَّل', '', '', M.opening]].concat(M.ledger.map(function (r, i) {
         var row = lFirst + 1 + i;
@@ -396,7 +396,7 @@
           { t: 'n', v: r.bal, f: 'G' + (row - 1) + '+N(E' + row + ')-N(F' + row + ')' }];
       }));
       var lEnd = lFirst + M.ledger.length;
-      var wsL = sheetOf(top.concat([['م', 'التاريخ', 'نوع الحركة', 'البيان', 'الوارد', 'المنصرف', 'الرصيد التراكمي']], lRows,
+      var wsL = sheetOf(top.concat([['م', 'التاريخ', 'نوع الحركة', 'البيان', 'الوارد', 'المصروف', 'الرصيد التراكمي']], lRows,
         [['', '', '', 'الإجمالي', { t: 'n', v: M.inc, f: 'SUM(E' + lFirst + ':E' + lEnd + ')' }, { t: 'n', v: M.exp, f: 'SUM(F' + lFirst + ':F' + lEnd + ')' }, { t: 'n', v: M.closing, f: 'G' + lEnd }]]), [5, 12, 10, 60, 12, 12, 16]);
       // الملخص النهائي
       var wsS = sheetOf([[title], [], ['البيان', 'المبلغ (جنيه)'], ['الرصيد المرحَّل', M.opening],
