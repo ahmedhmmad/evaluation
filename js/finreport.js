@@ -14,7 +14,7 @@
   function frUi() {
     return ui.fr || (ui.fr = { month: todayISO().slice(0, 7), data: {}, loaded: {}, loading: {}, failed: {}, missing: false, draft: null, dirty: false, saving: false });
   }
-  function frRowBlank(dir, date) { return { date: date || '', dir: dir || 'out', type: '', method: 'نقدي', desc: '', amount: '', inv: '', inv_no: '' }; }
+  function frRowBlank(dir, date) { return { date: date || '', dir: dir || 'out', type: '', method: 'نقدي', desc: '', amount: '', inv: '', inv_no: '', cu_id: '' }; }
   function frNorm(saved) {
     var d = Object.assign({ prepared_on: todayISO(), opening: '', rows: [], notes: '' }, saved ? JSON.parse(JSON.stringify(saved)) : {});
     if (!Array.isArray(d.rows)) d.rows = [];
@@ -166,7 +166,9 @@
             '<td>' + inp('rows.' + i + '.amount', r.amount, ' inputmode="decimal" style="text-align:center"') + '</td>' +
             '<td>' + sel('rows.' + i + '.inv', r.inv, [['', '—'], ['yes', 'يوجد فاتورة'], ['no', 'بدون فاتورة']]) + '</td>' +
             '<td>' + inp('rows.' + i + '.inv_no', r.inv_no, ' style="text-align:center"') + '</td>' +
-            '<td>' + (edit ? '<button type="button" class="btn danger" data-frdel="' + i + '" title="حذف السطر">×</button>' : '') + '</td></tr>';
+            '<td style="white-space:nowrap">' + (r.dir === 'out' ? (r.cu_id ? '<span class="hint" style="margin:0" title="سُجّل هذا الصنف في صفحة العهد">✓ في العهدة</span> '
+              : edit ? '<button type="button" class="btn" data-frcu="' + i + '" title="يضيف الصنف إلى صفحة العهد">تحويل إلى عهدة</button> ' : '') : '') +
+            (edit ? '<button type="button" class="btn danger" data-frdel="' + i + '" title="حذف السطر">×</button>' : '') + '</td></tr>';
         }).join('') + '</tbody></table></div>' : '<div class="empty">لا حركات لهذا الشهر بعد.</div>') +
       (edit ? '<div class="toolbar" style="margin-top:8px"><button type="button" class="btn" data-fradd="in">+ وارد</button><button type="button" class="btn" data-fradd="out">+ منصرف</button>' +
         (d.rows.length > 1 ? '<button type="button" class="btn" data-frsort>ترتيب حسب التاريخ</button>' : '') + '</div>' : '') +
@@ -201,7 +203,7 @@
   function frClean(d, key) {
     var t = function (v) { return String(v == null ? '' : v).trim(); };
     var c = { prepared_on: t(d.prepared_on), opening: t(d.opening), notes: t(d.notes),
-      rows: d.rows.map(function (r) { return { date: t(r.date), dir: r.dir === 'in' ? 'in' : 'out', type: t(r.type), method: t(r.method), desc: t(r.desc), amount: t(r.amount), inv: r.inv || '', inv_no: t(r.inv_no) }; })
+      rows: d.rows.map(function (r) { return { date: t(r.date), dir: r.dir === 'in' ? 'in' : 'out', type: t(r.type), method: t(r.method), desc: t(r.desc), amount: t(r.amount), inv: r.inv || '', inv_no: t(r.inv_no), cu_id: r.dir === 'in' ? '' : t(r.cu_id) }; })
         .filter(function (r) { return r.desc || r.amount; }) };
     c.closing = frModel(key, c).closing;
     return c;
@@ -225,6 +227,34 @@
     if (u.month === key) { u.draft = frNorm(r.data.data); u.dirty = false; }
     toast('حُفظ الكشف المالي');
     render();
+  }
+
+  /* تحويل صنف منصرف إلى عهدة: يُضاف إلى صفحة العهد (custody_items) بالاسم والعدد، وملاحظته مصدره من الكشف،
+     ويُعلَّم السطر برقم العهدة فلا يُحوَّل مرتين، ثم يُحفظ الكشف */
+  var frCuBusy = false;
+  async function frToCustody(i) {
+    var u = frUi(), r = u.draft.rows[i];
+    if (!r || r.dir !== 'out' || r.cu_id || frCuBusy) return;
+    var item = String(r.desc || '').trim();
+    if (!item) return toast('اكتب بيان الصنف أولًا', true);
+    item = prompt('اسم الصنف في العهدة:', item);
+    if (item == null || !(item = item.trim())) return;
+    var q = prompt('العدد:', '1');
+    if (q == null) return;
+    var qty = parseInt(latinDigits(String(q)).trim(), 10);
+    if (!(qty >= 0)) return toast('اكتب عددًا صحيحًا', true);
+    var notes = ['من الكشف المالي ' + monthLabel(u.month), r.date ? dmy(r.date) : '', frNum(r.amount) != null ? frMoney(frNum(r.amount)) + ' جنيه' : '', frInvText(r)].filter(Boolean).join(' — ');
+    frCuBusy = true;
+    var ins = await sb.from('custody_items').insert({ item: item, qty: qty, notes: notes, created_by: (S.profile && S.profile.full_name) || displayName(S.email) }).select().single();
+    frCuBusy = false;
+    if (ins.error) return fail(ins.error);
+    var c = cuState();
+    if (c.loaded) c.list.push(ins.data);
+    r.cu_id = ins.data.id;
+    u.dirty = true;
+    toast('أُضيف «' + item + '» إلى العهد');
+    await frSave();
+    if (u.dirty) toast('احفظ الكشف ليبقى السطر معلَّمًا «في العهدة»', true);
   }
 
   document.addEventListener('input', function (e) {
@@ -296,9 +326,10 @@
       u.dirty = true;
       return render();
     }
+    if ((el = e.target.closest('[data-frcu]'))) return frToCustody(Number(el.getAttribute('data-frcu')));
     if ((el = e.target.closest('[data-frdel]'))) {
       var r = u.draft.rows[Number(el.getAttribute('data-frdel'))];
-      if (r && (String(r.desc).trim() || String(r.amount).trim()) && !confirm('حذف السطر «' + (String(r.desc).trim() || r.amount) + '»؟')) return;
+      if (r && (String(r.desc).trim() || String(r.amount).trim()) && !confirm('حذف السطر «' + (String(r.desc).trim() || r.amount) + '»؟' + (r.cu_id ? '\nالصنف المسجَّل في العهد يبقى فيها؛ احذفه من صفحة العهد إن لزم.' : ''))) return;
       u.draft.rows.splice(Number(el.getAttribute('data-frdel')), 1);
       u.dirty = true;
       return render();
