@@ -169,9 +169,9 @@
   }
 
   // مطابقة الملف بكل الطلاب. exact: مؤكد (رقم الهوية، الاسم الكامل، الاسم مع تاريخ الميلاد، أو اسم الأب كاملًا)
-  // وما عداه يحتاج مراجعة. by: معرّف الطالب ← ما وُجد عنه؛ missing: من في الملف ولا طالب يطابقه
+  // وما عداه يحتاج مراجعة. by: معرّف الطالب ← ما وُجد عنه
   function repOrphanMatch(rows) {
-    var by = {}, missing = [], byId = {};
+    var by = {}, byId = {};
     var list = S.students.map(function (x) {
       var id = latinDigits(String(x.national_id || '')).replace(/\D/g, ''), p = repNameKey(x.full_name);
       var s = { x: x, id: id, p: p, full: p.join(''), born: repDayKey(x.birth_date), phone: latinDigits(String(x.phone || '')).replace(/\D/g, '').slice(-10) };
@@ -196,7 +196,6 @@
         return n > 2 && s.p[0] === p[0] && s.p[1] === p[1] && (s.p[s.p.length - 1] === p[p.length - 1] || s.p.slice(0, n).join() === p.slice(0, n).join());
       }), 'تشابه في الاسم', false);
       if (!found && o.phone.length >= 9) take(list.filter(function (s) { return s.phone === o.phone.slice(-10) && s.p[0] === p[0]; }), 'الجوال والاسم الأول', false);
-      if (!found) missing.push(o);
       later.push({ o: o, p: p });
     });
     // إخوة من في الملف: أبوهم متوفى أيضًا
@@ -204,13 +203,13 @@
       var o = e.o, p = e.p, rest = p.slice(1).join();
       list.forEach(function (s) {
         if (s.p[0] === p[0]) return;
-        if (p.length > 3 && s.p.slice(1).join() === rest) add(s, o, 'اسم الأب كاملًا يطابق أبا «' + o.name + '»', true);
+        if (p.length > 3 && s.p.slice(1).join() === rest) add(s, o, 'اسم الأب كاملًا يطابق أبا يتيم', true);
         else (o.sibs || []).forEach(function (b) {
-          if (s.born === b.born && s.p[0] === repNameKey(b.name)[0] && s.p[1] === p[1]) add(s, o, 'أخ/أخت «' + o.name + '»، بالاسم واسم الأب وتاريخ الميلاد', true);
+          if (s.born === b.born && s.p[0] === repNameKey(b.name)[0] && s.p[1] === p[1]) add(s, o, 'أخ/أخت يتيم، بالاسم واسم الأب وتاريخ الميلاد', true);
         });
       });
     });
-    return { by: by, missing: missing, total: rows.length };
+    return { by: by };
   }
 
   // المطابقة تُحسب مرة وتُعاد عند تغيّر قائمة الطلاب
@@ -225,18 +224,15 @@
     var f = ui.orphanFile, found = repOrphanFound(), head = '<div class="toolbar" style="align-items:center">' +
       '<button type="button" class="btn" data-reporphanfile data-ro-ok>تدقيق بملف الأيتام (CSV)</button><input type="file" id="rep-orphan-file" accept=".csv,text/csv" data-ro-ok hidden>';
     if (!found) return head + '<span class="hint" style="margin:0">يقارن الملف بجميع الطلاب، ويضيف المطابقين إلى الكشف. يُقرأ على جهازك ولا يُرفع.</span></div>';
-    var sure = 0, review = 0, out = 0;
+    var sure = 0, review = 0;
     S.students.forEach(function (x) {
       var m = found.by[x.id];
-      if (!m) return;
-      if (isDropped(x) || isExpelled(x)) out++;
-      else if (m.exact) sure++;
+      if (!m || !enrolled(x)) return;
+      if (m.exact) sure++;
       else if (!repIsOrphan(x)) review++;
     });
     return head + '</div><p style="margin:0 0 6px"><b>من طلابنا في ملف الأيتام: ' + sure + ' مؤكدين' + (review ? '، و' + review + ' يحتاجون مراجعتك' : '') + '</b>' +
-      (out ? ' · ومنقطعون أو مفصولون لا يظهرون: ' + out : '') + '</p>' +
-      (found.missing.length ? '<details class="bank" style="margin-bottom:8px"><summary>أسماء في الملف لا تطابق أحدًا من طلابنا (' + found.missing.length + ' من ' + found.total + ')</summary><div class="table-wrap" style="max-height:40vh;overflow:auto"><table class="grid"><thead><tr><th>الاسم</th><th>رقم الهوية</th><th>وفاة الأب</th></tr></thead><tbody>' +
-        found.missing.map(function (o) { return '<tr><td>' + esc(o.name) + '</td><td>' + esc(o.id) + '</td><td>' + esc(o.died) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' : '');
+      '</p>';
   }
 
   async function repOrphanLoad(file) {
@@ -244,10 +240,10 @@
       var rows = repOrphanFileRows(await file.text());
       if (!(await syncData(true))) return;
       ui.orphanFile = { name: file.name, rows: rows };
-      repState().scope = 'all';
+      repState().scope = 'enrolled';
       var by = repOrphanFound().by;
       var ids = !(isAdmin() || isRegistrar()) ? [] : S.students.filter(function (x) {
-        return by[x.id] && by[x.id].exact && !(x.details && 'orphan_pick' in x.details);
+        return enrolled(x) && by[x.id] && by[x.id].exact && !(x.details && 'orphan_pick' in x.details);
       }).map(function (x) { return x.id; });
       repOrphanSave(ids, true);
     } catch (err) {
@@ -388,9 +384,11 @@
   function repField(k, fields) { for (var i = 0; i < fields.length; i++) if (fields[i].k === k) return fields[i]; return null; }
 
   function repScoped() {
-    var r = repState();
+    var r = repState(), orphans = r.filters.some(function (f) { return f.k === '_orphan'; });
     return S.students.filter(function (x) {
       var st = stStatus(x);
+      // كشف الأيتام لا يضم إلا المسجَّلين (نهائي واحتياط) أيًّا كان اختيار «يشمل»
+      if (orphans && !enrolled(x)) return false;
       if (r.scope === 'bus') {
         // كما في كشف الباص: المسجَّل (نهائي أو احتياط) المضاف إلى باص، ما لم يُوقَف اشتراكه قبل الشهر
         var m = memberOf(x.id);
@@ -663,7 +661,7 @@
     if (location.hash !== '#/reports' || !canStudents()) return;
     var el, r = repState();
     if (e.target.closest('[data-reppreset="orphan"]')) {
-      ui.rep = { scope: 'all', filters: [{ k: '_orphan', v: 'نعم' }], g1: 'father_status', g2: 'gender', cols: ['full_name', 'national_id', 'class_name', 'father_status', 'guardian_name', 'phone'], title: 'كشف الطلاب الأيتام' };
+      ui.rep = { scope: 'enrolled', filters: [{ k: '_orphan', v: 'نعم' }], g1: 'father_status', g2: 'gender', cols: ['full_name', 'national_id', 'class_name', 'father_status', 'guardian_name', 'phone'], title: 'كشف الطلاب الأيتام' };
       render();
     } else if ((el = e.target.closest('[data-reppreset]'))) {
       // من دفع ومن لم يدفع عن الشهر، من المضافين إلى باص فقط: إحصائية حسب الحالة والباص، والكشف بالمبالغ
