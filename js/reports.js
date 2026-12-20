@@ -99,9 +99,122 @@
     return ui.rep;
   }
 
+  /* ---------- اليتيم (فاقد الأب) ----------
+     البيانات المتاحة لا تحسم الأمر، فيُعرض كل من يُحتمل يتمه مع السبب، ويختار المستخدم طالبًا طالبًا.
+     الاختيار يُحفظ في ملف الطالب (details.orphan_pick)، ولا يدخل الكشف إلا من اختير */
+  function repIsOrphan(x) { return !!(x.details && x.details.orphan_pick); }
+
+  // ما تقوله بيانات الطالب نفسه. sure: حالة الأب «شهيد» أو «متوفى»
+  function repOrphanOwn(x) {
+    var why = [], sure = false, f = stVal(x, 'father_status'), raw = x.form_answers || {};
+    var dead = /شهيد|استشهد|متوف|توفي|مرحوم/, dad = /(^| )(ال)?(اب|والد|ابوه|والده|ابوها|والدها)( |$)/;
+    if (f === 'شهيد' || f === 'متوفى') { why.push('وجود الأب: ' + f); sure = true; }
+    else if (f === 'مفقود') why.push('وجود الأب: مفقود');
+    if (x.is_orphan === true) why.push(x.orphan_of === 'الأم' ? 'مسجَّل يتيم الأم فقط (تحقّق)' : 'مسجَّل يتيمًا' + (x.orphan_of ? ' (' + x.orphan_of + ')' : ''));
+    else {
+      var said = parseOrphanOf(raw.orphan_of);
+      if (said) why.push('في استمارة التسجيل (يتيم): ' + raw.orphan_of);
+      else if (parseYesNo(raw.is_orphan) === true) why.push('في استمارة التسجيل: يتيم');
+    }
+    if (stVal(x, 'martyr') === 'أب') why.push('شهيد درجة أولى في الأسرة: الأب');
+    else if (!stVal(x, 'martyr') && dad.test(norm(raw.martyr))) why.push('في استمارة التسجيل (شهيد): ' + raw.martyr);
+    var job = stVal(x, 'father_job'), ill = stVal(x, 'family_illness');
+    if (dead.test(norm(job))) why.push('وظيفة الأب: ' + job);
+    if (dead.test(norm(ill)) && dad.test(norm(ill))) why.push('مرض في الأسرة: ' + ill);
+    return { why: why, sure: sure };
+  }
+
+  // دالة تعيد لكل طالب أسباب ترشيحه: من بياناته، ومن إخوته (ولي الأمر أو الجوال نفسه واسم الأب نفسه)
+  function repOrphanCheck() {
+    var keysOf = function (x) {
+      var father = norm(nameParts(x.full_name)[1] || ''), id = latinDigits(String(stVal(x, 'guardian_id') || '')).replace(/\D/g, ''), ph = latinDigits(String(x.phone || '')).replace(/\D/g, '');
+      if (!father) return [];
+      return (id.length >= 9 ? ['i' + id + '|' + father] : []).concat(ph.length >= 9 ? ['p' + ph.slice(-10) + '|' + father] : []);
+    };
+    var fam = {};
+    S.students.forEach(function (x) {
+      if (!repOrphanOwn(x).why.length && !repIsOrphan(x)) return;
+      keysOf(x).forEach(function (k) { (fam[k] = fam[k] || []).push(x); });
+    });
+    return function (x) {
+      var own = repOrphanOwn(x), why = own.why.slice(), f = stVal(x, 'father_status'), seen = {};
+      keysOf(x).forEach(function (k) {
+        (fam[k] || []).forEach(function (y) {
+          if (y.id === x.id || seen[y.id]) return;
+          seen[y.id] = 1;
+          var o = repOrphanOwn(y);
+          why.push('أخ/أخت «' + y.full_name + '» — ' + (repIsOrphan(y) ? 'اخترته يتيمًا' : o.why[0]));
+        });
+      });
+      var rel = stVal(x, 'guardian_relation');
+      if (!f && rel && !/^(ال)?(اب|والد)/.test(norm(rel))) why.push('حالة الأب غير مسجَّلة، وولي الأمر: ' + rel);
+      if (why.length && (f === 'مصر' || f === 'غزة' || f === 'الخارج')) why.push('لكن وجود الأب مسجَّل: ' + f);
+      return { why: why, sure: own.sure };
+    };
+  }
+
+  // المرشحون ضمن «يشمل»: المؤكدة حالتهم أولًا، ثم غيرهم، بترتيب الشعب والأسماء
+  function repOrphanCands() {
+    var check = repOrphanCheck();
+    return repScoped().map(function (x) { var c = check(x); return { x: x, why: c.why, sure: c.sure }; })
+      .filter(function (c) { return c.why.length || repIsOrphan(c.x); })
+      .sort(function (a, b) { return b.sure - a.sure || classRank(a.x.class_name) - classRank(b.x.class_name) || a.x.full_name.localeCompare(b.x.full_name, 'ar'); });
+  }
+
+  function repOrphanHtml() {
+    if (!repState().filters.some(function (f) { return f.k === '_orphan'; })) return '';
+    var list = repOrphanCands(), picked = list.filter(function (c) { return repIsOrphan(c.x); }).length;
+    var rest = list.filter(function (c) { return c.sure && !repIsOrphan(c.x); }).length;
+    return '<div class="card"><h2>المرشحون — اختر من يظهر في الكشف (' + picked + ' من ' + list.length + ')</h2>' +
+      '<p class="hint" style="margin:0 0 6px">ضع علامة أمام كل طالب يتيم؛ يُحفظ اختيارك في ملفه، ولا يدخل الكشف والإحصائية والطباعة إلا من اخترته.</p>' +
+      (rest ? '<div class="toolbar"><button type="button" class="btn" data-reporphanall>اختيار كل من حالة أبيه «شهيد» أو «متوفى» (' + rest + ')</button></div>' : '') +
+      (list.length ? '<div class="table-wrap" style="max-height:60vh;overflow:auto" id="rep-orphans"><table class="grid"><thead><tr><th>يتيم</th><th>الاسم</th><th>الشعبة</th><th>سبب الترشيح</th></tr></thead><tbody>' +
+        list.map(function (c) {
+          return '<tr><td><input type="checkbox" data-reporphan="' + esc(c.x.id) + '" aria-label="' + esc(c.x.full_name) + '"' + (repIsOrphan(c.x) ? ' checked' : '') + '></td><td>' + esc(c.x.full_name) + rsvMark(c.x) + '</td><td style="white-space:nowrap">' + esc(c.x.class_name || '') + '</td><td>' + esc(c.why.join('؛ ') || 'اخترته سابقًا') + '</td></tr>';
+        }).join('') + '</tbody></table></div>' : '<div class="empty">لا يوجد مرشحون.</div>') + '</div>';
+  }
+
+  // إعادة الرسم مع بقاء موضع التمرير في قائمة المرشحين
+  function repOrphanRender() {
+    if (location.hash !== '#/reports') return;
+    var box = document.getElementById('rep-orphans'), top = box ? box.scrollTop : 0;
+    render();
+    box = document.getElementById('rep-orphans');
+    if (box) box.scrollTop = top;
+  }
+
+  // يظهر الاختيار فورًا ثم يُحفظ بالترتيب؛ تُقرأ بيانات الطالب من القاعدة قبل الكتابة حتى لا يُمحى تعديل غيرك
+  var repOrphanQueue = Promise.resolve();
+  function repOrphanSave(ids, on) {
+    var set = function (id, v) {
+      var x = S.students.filter(function (y) { return String(y.id) === String(id); })[0];
+      if (!x) return;
+      var d = Object.assign({}, x.details);
+      if (v) d.orphan_pick = true; else delete d.orphan_pick;
+      x.details = d;
+    };
+    ids.forEach(function (id) { set(id, on); });
+    repOrphanRender();
+    ids.forEach(function (id) {
+      repOrphanQueue = repOrphanQueue.then(async function () {
+        var q = await sb.from('students').select('details').eq('id', id).single();
+        if (q.error) throw q.error;
+        var d = Object.assign({}, q.data.details);
+        if (on) d.orphan_pick = true; else delete d.orphan_pick;
+        var r = await sb.from('students').update({ details: d }).eq('id', id);
+        if (r.error) throw r.error;
+      }).catch(function (err) {
+        set(id, !on);
+        repOrphanRender();
+        toast('لم يُحفظ الاختيار: ' + err.message, true);
+      });
+    });
+    return repOrphanQueue;
+  }
+
   // كل المتغيرات: حقول ملف الطالب ومعها حقول محسوبة (الحالة، المواصلات، الباص، العمر)
   function repFields() {
-    var groupOf = transportGroupOf(), start = schoolYearStart();
+    var groupOf = transportGroupOf(), start = schoolYearStart(), orphanCheck = null;
     var fmt = function (v, f) {
       if (v == null || v === '') return '';
       if (f && f.type === 'date') return dmy(v);
@@ -122,6 +235,8 @@
       { k: '_tpaidon', label: 'تاريخ الدفع', get: function (x) { var t = repTpayOf(x); return t && t.paid > 0 && t.rec.paid_on ? dmy(t.rec.paid_on) : ''; } },
       { k: '_tmethod', label: 'وسيلة الدفع', cat: true, get: function (x) { var t = repTpayOf(x); return t && t.paid > 0 ? PAY_METHODS[repPayMethod(t.rec)] : ''; } },
       { k: '_tref', label: 'الرقم المحوَّل إليه', get: function (x) { var t = repTpayOf(x); return t && t.paid > 0 ? repPayRef(t.rec) : ''; } },
+      { k: '_orphan', label: 'يتيم الأب', cat: true, get: function (x) { return repIsOrphan(x) ? 'نعم' : 'لا'; } },
+      { k: '_orphanwhy', label: 'سبب ترشيح اليتم', get: function (x) { return (orphanCheck || (orphanCheck = repOrphanCheck()))(x).why.join('؛ '); } },
       { k: '_regdate', label: 'تاريخ التسجيل النهائي', get: function (x) { var d = repRegDay(x); return d ? dmy(d) : ''; } },
       { k: '_age', label: 'العمر عند بداية العام', cat: true, get: function (x) {
         if (!x.birth_date) return '';
@@ -170,6 +285,7 @@
   function repCatFields(fields, list) {
     return fields.filter(function (fd) {
       if (fd.cat) return true;
+      if (fd.k === '_orphanwhy') return false;
       var seen = {}, n = 0;
       for (var i = 0; i < list.length && n <= 25; i++) { var v = fd.get(list[i]); if (!seen[v]) { seen[v] = 1; n++; } }
       return n > 1 && n <= 25;
@@ -288,7 +404,8 @@
           '<label class="field" for="rep-regto" style="margin:0">إلى</label><input type="date" id="rep-regto" data-ro-ok value="' + esc(r.regTo || '') + '" style="width:auto">' +
           '<input type="text" id="rep-title" data-ro-ok placeholder="عنوان التقرير (اختياري)" value="' + esc(r.title) + '" style="flex:1;min-width:200px"></div>' +
           '<div class="toolbar" style="align-items:center;margin-top:8px"><span class="hint" style="margin:0">تقارير جاهزة:</span>' +
-          '<button type="button" class="btn" data-reppreset="tpay" data-ro-ok>دفع رسوم المواصلات (المضافون إلى باص)</button></div>' +
+          '<button type="button" class="btn" data-reppreset="tpay" data-ro-ok>دفع رسوم المواصلات (المضافون إلى باص)</button>' +
+          '<button type="button" class="btn" data-reppreset="orphan" data-ro-ok>الأيتام (فاقدو الأب)</button></div>' +
         '<h3 style="margin:14px 0 4px">الشروط</h3>' + (filters || '<p class="hint" style="margin:0">بلا شروط: كل من يشملهم التقرير.</p>') +
         '<button type="button" class="btn" data-repaddf data-ro-ok>+ إضافة شرط</button>' +
         '<h3 style="margin:14px 0 4px">الإحصائية</h3>' +
@@ -299,6 +416,7 @@
         }).join('') + '</div></details>' +
         '<div class="toolbar" style="margin-top:12px"><button type="button" class="btn primary" data-reppdf data-ro-ok>طباعة / PDF</button>' + (arcAddCats().length ? '<button type="button" class="btn" data-arc-via="[data-reppdf]" title="يحفظ ورقة التقرير كما هي في الأرشيف">أرشفة</button>' : '') + '<button type="button" class="btn" data-repxlsx data-ro-ok>تصدير Excel</button></div></div>' +
       '<div class="stats"><div class="card stat"><span class="lbl">عدد الطلاب</span><span class="num">' + res.list.length + '</span><span class="sub">' + esc(repDesc(res).map(function (p) { return p[1]; }).join(' · ')) + '</span></div></div>' +
+      repOrphanHtml() +
       (statsHtml ? vtabsHtml('rep', 'stats', [['stats', 'الإحصائية'], ['list', 'الكشف', res.list.length]]) : '') +
       (statsHtml && repTab === 'stats' ? '<div class="card"><h2>الإحصائية' + (s ? ' — ' + esc(s.g1.label) + (s.g2 ? ' × ' + esc(s.g2.label) : '') : '') + '</h2>' + statsHtml + '</div>' : '') +
       (!statsHtml || repTab === 'list' ? '<div class="card"><h2>الكشف (' + res.list.length + ')</h2>' + listHtml + '</div>' : '') + retHtml + repRefHtml(res);
@@ -409,10 +527,15 @@
   app.addEventListener('click', function (e) {
     if (location.hash !== '#/reports' || !canStudents()) return;
     var el, r = repState();
-    if ((el = e.target.closest('[data-reppreset]'))) {
+    if (e.target.closest('[data-reppreset="orphan"]')) {
+      ui.rep = { scope: 'enrolled', filters: [{ k: '_orphan', v: 'نعم' }], g1: 'father_status', g2: 'gender', cols: ['full_name', 'national_id', 'class_name', 'father_status', 'guardian_name', 'phone'], title: 'كشف الطلاب الأيتام' };
+      render();
+    } else if ((el = e.target.closest('[data-reppreset]'))) {
       // من دفع ومن لم يدفع عن الشهر، من المضافين إلى باص فقط: إحصائية حسب الحالة والباص، والكشف بالمبالغ
       ui.rep = { scope: 'bus', filters: [], g1: '_tpay', g2: '_bus', cols: ['full_name', 'class_name', 'phone', '_bus', '_tpay', '_tdue', '_tpaid', '_tleft', '_treceipt', '_tmethod', '_tref'], title: 'دفع رسوم المواصلات' };
       render();
+    } else if (e.target.closest('[data-reporphanall]')) {
+      repOrphanSave(repOrphanCands().filter(function (c) { return c.sure && !repIsOrphan(c.x); }).map(function (c) { return c.x.id; }), true);
     } else if (e.target.closest('[data-repaddf]')) {
       var fields = repFields(), cats = repCatFields(fields, repScoped()), used = r.filters.map(function (f) { return f.k; });
       var next = cats.filter(function (fd) { return used.indexOf(fd.k) < 0; })[0];
@@ -431,7 +554,8 @@
   app.addEventListener('change', function (e) {
     if (location.hash !== '#/reports' || !canStudents()) return;
     var el = e.target, r = repState();
-    if (el.id === 'rep-scope') r.scope = el.value;
+    if (el.hasAttribute('data-reporphan')) { repOrphanSave([el.getAttribute('data-reporphan')], el.checked); return; }
+    else if (el.id === 'rep-scope') r.scope = el.value;
     else if (el.id === 'rep-month') { if (!/^\d{4}-\d{2}$/.test(el.value)) return; ui.tMonth = el.value; }
     else if (el.id === 'rep-title') { r.title = el.value.trim(); return; }
     else if (el.id === 'rep-g1') r.g1 = el.value;
