@@ -124,6 +124,118 @@
     return { why: why, sure: sure };
   }
 
+  /* ----- تدقيق بملف أيتام خارجي (CSV) -----
+     يُقرأ الملف في المتصفح ولا يُرفع ولا يُحفظ؛ يبقى في الذاكرة حتى إعادة تحميل الصفحة */
+  function repCsvRows(text) {
+    var rows = [], row = [], cell = '', q = false, i, ch;
+    text = String(text).replace(/^\uFEFF/, '');
+    for (i = 0; i < text.length; i++) {
+      ch = text[i];
+      if (q) { if (ch !== '"') cell += ch; else if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else if (ch === '"') q = true;
+      else if (ch === ',') { row.push(cell); cell = ''; }
+      else if (ch === '\n') { row.push(cell.replace(/\r$/, '')); rows.push(row); row = []; cell = ''; }
+      else cell += ch;
+    }
+    if (cell || row.length) { row.push(cell.replace(/\r$/, '')); rows.push(row); }
+    return rows;
+  }
+
+  function repOrphanFileRows(text) {
+    var rows = repCsvRows(text), head = (rows.shift() || []).map(function (h) { return h.trim(); });
+    var at = function (r, n) { var i = head.indexOf(n); return i < 0 ? '' : String(r[i] || '').trim(); };
+    if (head.indexOf('رقم الهوية') < 0 || head.indexOf('الاسم الكامل') < 0) throw new Error('ليس ملف الأيتام: لا يوجد عمود «رقم الهوية» أو «الاسم الكامل»');
+    return rows.map(function (r) {
+      return { id: latinDigits(at(r, 'رقم الهوية')).replace(/\D/g, ''), name: at(r, 'الاسم الكامل'), died: at(r, 'وفاة الأب'), cause: at(r, 'سبب وفاة الأب'), phone: latinDigits(at(r, 'الهاتف')).replace(/\D/g, '') };
+    }).filter(function (o) { return o.name; });
+  }
+
+  // أجزاء الاسم موحَّدة الكتابة («عبد الله» = «عبدالله»)
+  function repNameKey(full) { return nameParts(norm(full)).map(function (p) { return p.replace(/ /g, ''); }); }
+
+  // مطابقة الملف بالطلاب: برقم الهوية أولًا، ثم بالاسم أو الجوال (وتلك تحتاج تأكيدًا)
+  // by: معرّف الطالب ← ما وُجد عنه؛ missing: من في الملف ولا طالب يطابقه
+  function repOrphanMatch(rows) {
+    var by = {}, missing = [], byId = {};
+    var list = S.students.map(function (x) {
+      var id = latinDigits(String(x.national_id || '')).replace(/\D/g, ''), p = repNameKey(x.full_name);
+      var s = { x: x, id: id, p: p, full: p.join(''), phone: latinDigits(String(x.phone || '')).replace(/\D/g, '').slice(-10) };
+      if (id) (byId[id] = byId[id] || []).push(s);
+      return s;
+    });
+    var add = function (s, o, how, exact) {
+      var cur = by[s.x.id];
+      if (cur && (cur.exact || !exact)) return;
+      var diff = !exact && s.id && o.id && s.id !== o.id ? '، ورقم هويته في الملف مختلف' : '';
+      by[s.x.id] = { exact: exact, text: 'في ملف الأيتام (' + how + diff + '): وفاة الأب ' + (o.died || 'بلا تاريخ') + (o.cause ? ' — ' + o.cause : '') };
+    };
+    var siblings = [];
+    rows.forEach(function (o) {
+      var p = repNameKey(o.name), full = p.join(''), hit = o.id ? byId[o.id] || [] : [], how = 'رقم الهوية', exact = true;
+      if (!hit.length) {
+        exact = false; how = 'بالاسم الكامل';
+        hit = list.filter(function (s) { return s.full === full; });
+      }
+      if (!hit.length && p.length > 2) {
+        how = 'بالاسم الأول واسم الأب والعائلة';
+        hit = list.filter(function (s) { return s.p.length > 2 && s.p[0] === p[0] && s.p[1] === p[1] && s.p[s.p.length - 1] === p[p.length - 1]; });
+      }
+      if (!hit.length && o.phone.length >= 9) {
+        how = 'بالجوال والاسم الأول';
+        hit = list.filter(function (s) { return s.phone === o.phone.slice(-10) && s.p[0] === p[0]; });
+      }
+      hit.forEach(function (s) { add(s, o, how, exact); });
+      if (!hit.length) missing.push(o);
+      // إخوته بين الطلاب: اسم الأب كاملًا (الأب والجد والعائلة) هو نفسه
+      if (p.length > 3) siblings.push({ o: o, rest: p.slice(1).join(''), first: p[0] });
+    });
+    siblings.forEach(function (sb) {
+      list.forEach(function (s) {
+        if (!by[s.x.id] && s.p[0] !== sb.first && s.p.slice(1).join('') === sb.rest) by[s.x.id] = { exact: false, text: 'اسم أبيه يطابق أبا «' + sb.o.name + '» في ملف الأيتام: وفاة الأب ' + (sb.o.died || 'بلا تاريخ') };
+      });
+    });
+    return { by: by, missing: missing, total: rows.length };
+  }
+
+  // المطابقة تُحسب مرة وتُعاد عند تغيّر قائمة الطلاب
+  function repOrphanFound() {
+    var f = ui.orphanFile;
+    if (!f) return null;
+    if (f.students !== S.students) { f.students = S.students; f.found = repOrphanMatch(f.rows); }
+    return f.found;
+  }
+
+  // المطابَقون برقم الهوية ولم يُختاروا، عدا من سُجّل أبوه في مصر أو غزة أو الخارج (يُراجَعون واحدًا واحدًا)
+  function repOrphanById(list) {
+    var found = repOrphanFound();
+    return !found ? [] : list.filter(function (c) {
+      var m = found.by[c.x.id], f = stVal(c.x, 'father_status');
+      return m && m.exact && !repIsOrphan(c.x) && f !== 'مصر' && f !== 'غزة' && f !== 'الخارج';
+    });
+  }
+
+  function repOrphanFileHtml(list) {
+    var f = ui.orphanFile, found = repOrphanFound(), head = '<div class="toolbar" style="align-items:center">' +
+      '<button type="button" class="btn" data-reporphanfile data-ro-ok>تدقيق بملف الأيتام (CSV)</button><input type="file" id="rep-orphan-file" accept=".csv,text/csv" data-ro-ok hidden>';
+    if (!found) return head + '<span class="hint" style="margin:0">يُقرأ الملف على جهازك ولا يُرفع.</span></div>';
+    var n = repOrphanById(list).length, ids = Object.keys(found.by), inList = list.filter(function (c) { return found.by[c.x.id]; }).length;
+    return head + (n ? '<button type="button" class="btn" data-reporphanbyid>اختيار المطابقين برقم الهوية (' + n + ')</button>' : '') + '</div>' +
+      '<p class="hint" style="margin:0 0 6px">' + esc(f.name) + ': ' + found.total + ' في الملف · طلاب مطابقون: ' + ids.length +
+      (ids.length > inList ? ' (منهم ' + (ids.length - inList) + ' خارج «يشمل» الحالي)' : '') + ' · في الملف بلا طالب مطابق: ' + found.missing.length + '</p>' +
+      (found.missing.length ? '<details class="bank" style="margin-bottom:8px"><summary>من في الملف ولم يُعثر عليهم بين الطلاب (' + found.missing.length + ')</summary><div class="table-wrap" style="max-height:40vh;overflow:auto"><table class="grid"><thead><tr><th>الاسم</th><th>رقم الهوية</th><th>وفاة الأب</th></tr></thead><tbody>' +
+        found.missing.map(function (o) { return '<tr><td>' + esc(o.name) + '</td><td>' + esc(o.id) + '</td><td>' + esc(o.died) + '</td></tr>'; }).join('') + '</tbody></table></div></details>' : '');
+  }
+
+  async function repOrphanLoad(file) {
+    try {
+      var rows = repOrphanFileRows(await file.text());
+      ui.orphanFile = { name: file.name, rows: rows };
+      repOrphanRender();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
   // دالة تعيد لكل طالب أسباب ترشيحه: من بياناته، ومن إخوته (ولي الأمر أو الجوال نفسه واسم الأب نفسه)
   function repOrphanCheck() {
     var keysOf = function (x) {
@@ -131,7 +243,7 @@
       if (!father) return [];
       return (id.length >= 9 ? ['i' + id + '|' + father] : []).concat(ph.length >= 9 ? ['p' + ph.slice(-10) + '|' + father] : []);
     };
-    var fam = {};
+    var fam = {}, found = repOrphanFound();
     S.students.forEach(function (x) {
       if (!repOrphanOwn(x).why.length && !repIsOrphan(x)) return;
       keysOf(x).forEach(function (k) { (fam[k] = fam[k] || []).push(x); });
@@ -146,6 +258,7 @@
           why.push('أخ/أخت «' + y.full_name + '» — ' + (repIsOrphan(y) ? 'اخترته يتيمًا' : o.why[0]));
         });
       });
+      if (found && found.by[x.id]) why.unshift(found.by[x.id].text);
       var rel = stVal(x, 'guardian_relation');
       if (!f && rel && !/^(ال)?(اب|والد)/.test(norm(rel))) why.push('حالة الأب غير مسجَّلة، وولي الأمر: ' + rel);
       if (why.length && (f === 'مصر' || f === 'غزة' || f === 'الخارج')) why.push('لكن وجود الأب مسجَّل: ' + f);
@@ -167,6 +280,7 @@
     var rest = list.filter(function (c) { return c.sure && !repIsOrphan(c.x); }).length;
     return '<div class="card"><h2>المرشحون — اختر من يظهر في الكشف (' + picked + ' من ' + list.length + ')</h2>' +
       '<p class="hint" style="margin:0 0 6px">ضع علامة أمام كل طالب يتيم؛ يُحفظ اختيارك في ملفه، ولا يدخل الكشف والإحصائية والطباعة إلا من اخترته.</p>' +
+      repOrphanFileHtml(list) +
       (rest ? '<div class="toolbar"><button type="button" class="btn" data-reporphanall>اختيار كل من حالة أبيه «شهيد» أو «متوفى» (' + rest + ')</button></div>' : '') +
       (list.length ? '<div class="table-wrap" style="max-height:60vh;overflow:auto" id="rep-orphans"><table class="grid"><thead><tr><th>يتيم</th><th>الاسم</th><th>الشعبة</th><th>سبب الترشيح</th></tr></thead><tbody>' +
         list.map(function (c) {
@@ -536,6 +650,10 @@
       render();
     } else if (e.target.closest('[data-reporphanall]')) {
       repOrphanSave(repOrphanCands().filter(function (c) { return c.sure && !repIsOrphan(c.x); }).map(function (c) { return c.x.id; }), true);
+    } else if (e.target.closest('[data-reporphanfile]')) {
+      document.getElementById('rep-orphan-file').click();
+    } else if (e.target.closest('[data-reporphanbyid]')) {
+      repOrphanSave(repOrphanById(repOrphanCands()).map(function (c) { return c.x.id; }), true);
     } else if (e.target.closest('[data-repaddf]')) {
       var fields = repFields(), cats = repCatFields(fields, repScoped()), used = r.filters.map(function (f) { return f.k; });
       var next = cats.filter(function (fd) { return used.indexOf(fd.k) < 0; })[0];
@@ -555,6 +673,7 @@
     if (location.hash !== '#/reports' || !canStudents()) return;
     var el = e.target, r = repState();
     if (el.hasAttribute('data-reporphan')) { repOrphanSave([el.getAttribute('data-reporphan')], el.checked); return; }
+    else if (el.id === 'rep-orphan-file') { if (el.files[0]) repOrphanLoad(el.files[0]); el.value = ''; return; }
     else if (el.id === 'rep-scope') r.scope = el.value;
     else if (el.id === 'rep-month') { if (!/^\d{4}-\d{2}$/.test(el.value)) return; ui.tMonth = el.value; }
     else if (el.id === 'rep-title') { r.title = el.value.trim(); return; }
