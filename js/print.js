@@ -343,12 +343,21 @@
       list = [];
     }
 
+    // رقم الزيارة في القائمة يُعدّ ضمن نطاق الفلتر: شهر محدد ← ترتيبها بين زيارات المعلم في ذلك الشهر؛ كل الأشهر ← بين كل زياراته
+    var seqNo = {}, seqSeen = {};
+    S.visits.filter(function (v) { return !f.m || (v.visit_date || '').slice(0, 7) === f.m; }).sort(function (a, b) {
+      return String(a.visit_date || '').localeCompare(String(b.visit_date || '')) || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+    }).forEach(function (v) {
+      var k = v.teacher_id + '|' + (f.m ? f.m : '*');
+      seqSeen[k] = (seqSeen[k] || 0) + 1;
+      seqNo[v.id] = seqSeen[k];
+    });
     var rows = list.map(function (v) {
       var t = find(v.teacher_id);
       return '<button type="button" class="card visit-row" data-openv="' + v.id + '">' +
         '<span><span class="name">' + esc(t ? t.name : '—') + '</span><br>' +
         '<span class="meta">' + esc(v.lesson_title || 'بدون عنوان درس') + ' · ' + esc(v.subject || '—') + '</span></span>' +
-        '<span class="meta" style="text-align:end">' + fmtDate(v.visit_date + 'T00:00') + '<br>الزيارة رقم ' + v.visit_number + '<br>' + (v.approved_at ? '<span class="badge paid">معتمد</span>' : '<span class="badge pending">بانتظار الاعتماد</span>') + '</span></button>';
+        '<span class="meta" style="text-align:end">' + fmtDate(v.visit_date + 'T00:00') + '<br>الزيارة رقم ' + seqNo[v.id] + '<br>' + (v.approved_at ? '<span class="badge paid">معتمد</span>' : '<span class="badge pending">بانتظار الاعتماد</span>') + '</span></button>';
     }).join('');
 
     app.innerHTML = tabs('visits') + statsHtml + filtersHtml +
