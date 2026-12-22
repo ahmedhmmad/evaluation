@@ -360,7 +360,17 @@
         '<span class="meta" style="text-align:end">' + fmtDate(v.visit_date + 'T00:00') + '<br>الزيارة رقم ' + seqNo[v.id] + '<br>' + (v.approved_at ? '<span class="badge paid">معتمد</span>' : '<span class="badge pending">بانتظار الاعتماد</span>') + '</span></button>';
     }).join('');
 
-    app.innerHTML = tabs('visits') + statsHtml + filtersHtml +
+    // ملخص مدمج: عدد زيارات كل معلم ضمن الفلاتر المعروضة (يتبع الشهر المختار)، في سطور متراصة قليلة الارتفاع
+    var perT = {};
+    list.forEach(function (v) { perT[v.teacher_id] = (perT[v.teacher_id] || 0) + 1; });
+    var perRows = Object.keys(perT).map(function (id) { var t = find(id); return { n: t ? t.name : '—', c: perT[id] }; })
+      .sort(function (a, b) { return b.c - a.c || a.n.localeCompare(b.n, 'ar'); });
+    var perHtml = perRows.length ? '<div class="card no-print" style="padding:8px 12px;margin:0 0 10px"><div style="display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;font-size:.9em">' +
+      '<b style="color:var(--navy)">زيارات كل معلم' + (f.m ? ' (' + esc(monthLabel(f.m)) + ')' : '') + ':</b>' +
+      perRows.map(function (r) { return '<span style="white-space:nowrap">' + esc(r.n) + ' <span class="pill" style="min-width:0;padding:0 7px">' + r.c + '</span></span>'; }).join('') +
+      '</div></div>' : '';
+
+    app.innerHTML = tabs('visits') + statsHtml + filtersHtml + perHtml +
       (S.teachers.length
         ? '<div class="toolbar"><select id="visit-teacher" aria-label="المعلم" style="flex:1;min-width:180px">' + options + '</select>' +
           '<button type="button" class="btn primary" data-newvisit>+ تقرير زيارة جديد</button></div>'
