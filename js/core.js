@@ -1010,6 +1010,10 @@
       var wf = await sb.from('wa_messages').select('id', { count: 'exact', head: true }).eq('status', 'failed').gte('created_at', new Date(today + 'T00:00').toISOString());
       if (!wf.error) d.waFailed = wf.count || 0;
     }
+    // الموظفون المجازون اليوم من سجل حضور الموظفين (لمن يملك صلاحية قراءته)
+    d.staffLeave = null;
+    var sl = await sb.from('staff_attendance').select('teacher_id').eq('day', today).eq('status', 'leave');
+    if (!sl.error) d.staffLeave = (sl.data || []).length;
     S.dash = d;
     loadingDash = false;
     render();
@@ -1052,6 +1056,8 @@
     });
     if (onLeave || onSusp) cards += stat(onSusp && !onLeave ? '#/affairs/suspend' : '#/attendance', 'مجازون ومفصولون اليوم', onLeave + onSusp,
       'في إجازة: ' + onLeave + ' · مفصولون مؤقتًا: ' + onSusp, onSusp ? 'var(--red)' : '');
+    if (d.staffLeave != null) cards += stat('#/staffatt', 'الموظفون المجازون اليوم', d.staffLeave,
+      d.staffLeave ? 'مسجَّلون «إجازة» في حضور الموظفين' : 'لا موظفين في إجازة اليوم');
     if (d.waFailed != null) cards += stat('#/messages', 'رسائل واتساب فشلت اليوم', d.waFailed,
       d.waFailed ? 'افتح الأرشيف لإعادة إرسالها' : 'لا رسائل فاشلة اليوم', d.waFailed ? 'var(--red)' : '');
 
