@@ -207,7 +207,8 @@
       // معلم غائب له حصص هذا اليوم ولم يُسجَّل في الاحتياط
       var teaches = di > -1 && ttLive().some(function (x) { return x.teacher_id === t.id && x.day === di; });
       var toSubs = status && status !== 'present' && teaches && canEditTT() && !S.sa.subsMissing && S.sa.subsAbs.indexOf(t.id) < 0 && S.sa.rows[t.id] && !st.draft[t.id];
-      return '<tr' + (st.draft[t.id] ? ' style="background:#fffbeb"' : '') + '><td>' + (i + 1) + '</td>' +
+      // الموظف في إجازة يُظلَّل بالأزرق الفاتح، وما لم يُحفظ بعد يبقى بالأصفر
+      return '<tr' + (st.draft[t.id] ? ' style="background:#fffbeb"' : status === 'leave' ? ' style="background:#e0f2fe"' : '') + '><td>' + (i + 1) + '</td>' +
         '<td><b>' + esc(t.name) + '</b><div class="hint" style="margin:0">' + esc(staffCat(t)) + (t.job_title ? ' · ' + esc(t.job_title) : '') + '</div>' +
           (sheet[t.id] != null && st.draft[t.id] ? '<div class="hint" style="margin:0">من الكشف: «' + esc(sheet[t.id]) + '»' + (uns(t.id, 'key') ? ' <span class="badge part">تحقّق أنه هو</span>' : '') + '</div>' : '') + '</td>' +
         '<td><select data-sast="' + t.id + '" data-ro-mgr style="width:auto' + (uns(t.id, 'status') ? ';' + UNSURE : '') + '">' + (status ? '' : '<option value="">— غير مسجَّل —</option>') +
