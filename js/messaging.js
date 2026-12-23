@@ -39,6 +39,15 @@
       parentLink(f.link.token) + '\nالرابط خاص بكم، فلا ترسلوه لغيركم.';
   }
 
+  // إرسال رسالة الرابط آليًا من رقم الأكاديمية عبر SendWhats (دالة send-whatsapp) إلى جوال ولي الأمر، وتُحفظ في أرشيف الرسائل
+  async function sendParentLink(f) {
+    var r = await sb.functions.invoke('send-whatsapp', { body: { action: 'send', batch_id: 'link-' + f.link.token.slice(0, 12) + '-' + Date.now().toString(36), kind: 'link', title: 'رابط ولي الأمر',
+      text: parentMsg(f), student_ids: f.kids.map(function (k) { return k.id; }), per: 'family', school: schoolName() } });
+    var d = r.data || {};
+    if (r.error || d.error) return (d.error || r.error.message);
+    return '';
+  }
+
   async function loadParentLinks() {
     var r = await sb.from('parent_links').select('*');
     S.pLinksMissing = !!r.error;
@@ -68,6 +77,7 @@
       var acts = accBtn + (!l
         ? '<button type="button" class="btn primary" data-plmake="' + key + '">إنشاء رابط</button>'
         : '<button type="button" class="btn" data-plcopy="' + key + '">نسخ الرسالة</button>' +
+          (wa && l.active ? '<button type="button" class="btn primary" data-plsend="' + key + '">إرسال آلي (SendWhats)</button>' : '') +
           (wa && l.active ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/' + esc(wa) + '?text=' + encodeURIComponent(parentMsg(f)) + '">إرسال واتساب</a>' : '') +
           '<button type="button" class="btn" data-pltoggle="' + key + '">' + (l.active ? 'إيقاف' : 'تفعيل') + '</button>' +
           '<button type="button" class="btn danger" data-plnew="' + key + '" title="يتوقف الرابط القديم ويُنشأ غيره">رابط جديد</button>');
@@ -88,9 +98,10 @@
         '<input type="search" id="pl-search" placeholder="اسم الطالب أو ولي الأمر أو الجوال" aria-label="بحث" value="' + esc(ui.plSearch || '') + '" style="max-width:280px">' +
         '<select id="pl-filter" style="width:auto">' + opt('', 'الكل') + opt('none', 'بلا رابط') + opt('seen', 'فتحوا الرابط') + opt('off', 'موقوفة') + '</select>' +
         '<button type="button" class="btn primary" data-plall' + (fams.length - made ? '' : ' disabled') + '>إنشاء روابط لكل من ليس له رابط (' + (fams.length - made) + ')</button>' +
+        '<button type="button" class="btn primary" data-plsendall title="رسالة الرابط من رقم الأكاديمية لكل ولي أمر في القائمة المعروضة له رابط مفعّل وجوال">إرسال الروابط آليًا عبر واتساب (' + shown.filter(function (f) { return f.link && f.link.active && waNumber(f.phone); }).length + ')</button>' +
         '<button type="button" class="btn" data-plxlsx' + (made ? '' : ' disabled') + '>تصدير الروابط (Excel)</button>' +
         '<button type="button" class="btn" data-placcall title="لكل ولي أمر له رقم هوية وليس له حساب: تُولَّد كلمات المرور ويُنزَّل ملف Excel بها">إنشاء حسابات لمن ليس له حساب (Excel)</button></div>' +
-      '<p class="hint">«إرسال واتساب» يفتح واتساب برسالة جاهزة فيها الرابط، فترسلها أنت. الإيقاف يمنع فتح الرابط فورًا، و«رابط جديد» يلغي القديم إن وصل لغير صاحبه. ' +
+      '<p class="hint">«إرسال آلي» يرسل الرسالة مع الرابط من رقم الأكاديمية عبر SendWhats وتتابعها في «رسائل واتساب»؛ والإرسال الجماعي يشمل القائمة المعروضة بحسب البحث والتصفية. «إرسال واتساب» يفتح واتساب برسالة جاهزة فترسلها أنت. الإيقاف يمنع فتح الرابط فورًا، و«رابط جديد» يلغي القديم إن وصل لغير صاحبه. ' +
         'الإخوة يجمعهم رقم هوية ولي الأمر في ملف التسجيل؛ ومن نقص رقمه يُجمع بالجوال.</p>' +
       '<div class="card">' + (rows
         ? '<div class="table-wrap"><table class="grid"><thead><tr><th>الأبناء</th><th>ولي الأمر</th><th>الجوال / واتساب</th><th>الحالة</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
@@ -206,6 +217,31 @@
       r = await sb.from('parent_links').delete().eq('token', f.link.token);
       if (r.error) return fail(r.error);
       makeParentLinks([f.key]);
+    }
+    else if ((el = e.target.closest('[data-plsend]'))) {
+      f = famByKey(el.getAttribute('data-plsend'));
+      if (!f || !f.link || !confirm('إرسال رابط ' + (f.guardian || 'ولي الأمر') + ' إلى ' + f.phone + ' من رقم الأكاديمية؟')) return;
+      el.disabled = true; el.textContent = 'جارٍ الإرسال…';
+      var err1 = await sendParentLink(f);
+      el.textContent = err1 ? 'تعذّر الإرسال' : 'أُضيفت للإرسال';
+      toast(err1 ? 'تعذّر الإرسال: ' + err1 : 'أُضيفت الرسالة إلى قائمة الإرسال. تابعها في «رسائل واتساب».', !!err1);
+    }
+    else if ((el = e.target.closest('[data-plsendall]'))) {
+      var all = parentFamilies(), q2 = norm(ui.plSearch || ''), dg = latinDigits(ui.plSearch || '').replace(/\D/g, '');
+      var list = all.filter(function (x) {
+        if (!(x.link && x.link.active && waNumber(x.phone))) return false;
+        if (ui.plFilter === 'none' || ui.plFilter === 'off') return false;
+        if (ui.plFilter === 'seen' && !x.link.views) return false;
+        if (!q2) return true;
+        return norm(x.guardian + ' ' + x.kids.map(function (k) { return k.full_name + ' ' + (k.class_name || ''); }).join(' ')).indexOf(q2) > -1 || (dg && waNumber(x.phone).indexOf(dg) > -1);
+      });
+      if (!list.length) return toast('لا يوجد في القائمة المعروضة ولي أمر له رابط مفعّل وجوال', true);
+      if (!confirm('إرسال رسالة الرابط من رقم الأكاديمية إلى ' + list.length + ' ولي أمر؟ (تُرسل تباعًا عبر SendWhats)')) return;
+      el.disabled = true;
+      var bad2 = 0;
+      for (var m = 0; m < list.length; m++) { el.textContent = 'جارٍ الإرسال… ' + (m + 1) + '/' + list.length; if (await sendParentLink(list[m])) bad2++; }
+      el.disabled = false; el.textContent = 'أُرسلت';
+      toast('أُضيفت ' + (list.length - bad2) + ' رسالة إلى قائمة الإرسال' + (bad2 ? '، وتعذّرت ' + bad2 : '') + '. تابعها في «رسائل واتساب».', bad2 > 0);
     }
     else if (e.target.closest('[data-plxlsx]')) exportParentLinks();
     else if ((el = e.target.closest('[data-placc]'))) {
