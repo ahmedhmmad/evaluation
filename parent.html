@@ -162,6 +162,7 @@
   .today .th a { color: var(--gold-dark); font-weight: 700; cursor: pointer; white-space: nowrap; }
   .lrow { display: grid; grid-template-columns: 44px 170px 1fr 1fr; align-items: center; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--line); }
   .lrow:last-child { border-bottom: 0; }
+  .lrow.disc .no { background: var(--red-soft); color: var(--red); } .lrow.disc .no svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .lrow .no { width: 34px; height: 34px; border-radius: 50%; background: var(--gold-soft); color: var(--navy); font-weight: 700; display: grid; place-items: center; }
   .lrow .pn b { display: block; color: var(--navy); } .lrow .pn small { color: var(--muted); }
   .lrow .sj { color: var(--navy); font-size: 1.05rem; }
@@ -399,7 +400,7 @@
   });
 
   var view = 'home';
-  var VIEWS = [['home', 'الرئيسية', 'home'], ['abs', 'الحضور والغياب', 'cal'], ['grades', 'الدرجات', 'bars'], ['tt', 'جدول الحصص', 'clock'], ['bus', 'المواصلات', 'bus2'], ['papers', 'أوراق العمل', 'doc'], ['msgs', 'الرسائل', 'chat']];
+  var VIEWS = [['home', 'الرئيسية', 'home'], ['abs', 'الحضور والغياب', 'cal'], ['grades', 'الدرجات', 'bars'], ['tt', 'جدول الحصص', 'clock'], ['bus', 'المواصلات', 'bus2'], ['papers', 'أوراق العمل', 'doc'], ['disc', 'المخالفات', 'warn'], ['msgs', 'الرسائل', 'chat']];
   var SV = {
     home: '<path d="M3 11l9-7 9 7v9a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1z"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01"/>',
@@ -407,6 +408,7 @@
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     bus2: '<rect x="5" y="3.5" width="14" height="14" rx="3"/><path d="M5 11h14M8 20.5v-3M16 20.5v-3M8.5 14.5h.01M15.5 14.5h.01"/>',
     chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
+    warn: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
     check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
     out: '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10"/>',
     info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 8v5M12 16h.01"/>',
@@ -445,6 +447,18 @@
       card(left ? 'c-red' : 'c-bus c-green', 'bus2', k.bus ? (left ? money(left) : 'مسدَّد') : '—', 'المواصلات', k.bus ? (mo ? cycleLabel(mo) : 'لا إيصالات بعد') : 'غير مشترك', 'bus') + '</div>';
   }
 
+  // المخالفات والإنذارات (supabase/discipline.sql: parent_discipline)
+  var disc = null;
+  function discHtml(k) {
+    var m = (disc || []).filter(function (x) { return x.name === k.name; })[0], list = m ? m.records || [] : [];
+    if (!list.length) return '<div class="card"><p class="muted" style="margin:0">لا مخالفات مسجّلة منذ بداية العام الدراسي.</p></div>';
+    return '<div class="card"><h3 style="margin:0 0 10px">' + list.length + (list.length > 2 && list.length < 11 ? ' مخالفات وإنذارات' : ' مخالفة وإنذار') + ' منذ بداية العام</h3>' + list.map(function (d) {
+      return '<div class="lrow disc"><span class="no">' + sv('warn') + '</span><div class="pn"><b>' + (d.kind === 'warning' ? 'إنذار' : 'مخالفة') + '</b>' +
+        '<small>' + new Date(d.day + 'T12:00:00').toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }) + '</small></div>' +
+        '<div class="sj">' + esc(d.violation || '—') + '</div><div class="tc">' + (d.action ? 'الإجراء: ' + esc(d.action) : '') + '</div></div>';
+    }).join('') + '</div>';
+  }
+
   // أوراق العمل المعتمدة لصف الطالب، مصنَّفة حسب الفصل الدراسي (supabase/paper_files.sql)
   var papers = null;
   function papersOf(k) { return (papers || []).filter(function (p) { return p.grade && String(k.class_name || '').indexOf(p.grade) > -1; }); }
@@ -474,13 +488,13 @@
     var kids = data.children || [];
     if (!kids.length) { main.innerHTML = '<div class="msg">لا يوجد أبناء مسجلون مرتبطون بهذا الحساب حاليًا.</div>'; return; }
     var k = kids[cur] || kids[0], first = String(k.name).split(/\s+/)[0];
-    var nav = VIEWS.filter(function (v) { return (v[0] !== 'msgs' || (more && (more.messages || []).length)) && (v[0] !== 'papers' || papersOf(k).length); }).map(function (v) {
+    var nav = VIEWS.filter(function (v) { return (v[0] !== 'msgs' || (more && (more.messages || []).length)) && (v[0] !== 'papers' || papersOf(k).length) && (v[0] !== 'disc' || disc); }).map(function (v) {
       return '<a data-go="' + v[0] + '"' + (view === v[0] ? ' class="on"' : '') + '>' + sv(v[2]) + v[1] + '</a>';
     }).join('');
-    var title = { papers: 'أوراق العمل', abs: 'الحضور والغياب', grades: 'الدرجات', tt: 'جدول الحصص', bus: 'المواصلات', msgs: 'الرسائل' }[view];
+    var title = { papers: 'أوراق العمل', abs: 'الحضور والغياب', grades: 'الدرجات', tt: 'جدول الحصص', bus: 'المواصلات', disc: 'المخالفات', msgs: 'الرسائل' }[view];
     var body = view === 'abs' ? absHtml(k) : view === 'grades' ? (gradesHtml(k) || '<div class="card"><p class="muted" style="margin:0">الدرجات غير متاحة بعد.</p></div>')
       : view === 'tt' ? ttHtml(k) : view === 'bus' ? (busHtml(k) || '<div class="card"><p class="muted" style="margin:0">غير مشترك في المواصلات.</p></div>')
-      : view === 'msgs' ? msgsHtml() : view === 'papers' ? papersHtml(k) : statsHtml(k) + todayHtml(k);
+      : view === 'msgs' ? msgsHtml() : view === 'papers' ? papersHtml(k) : view === 'disc' ? discHtml(k) : statsHtml(k) + todayHtml(k);
     var now = new Date(), dateTxt = now.toLocaleDateString('ar-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' });
     main.innerHTML = '<div class="layout"><aside class="side"><h3>' + (kids.length > 1 ? 'الأبناء' : 'الابن/الابنة') + '</h3>' +
         kids.map(function (x, i) {
@@ -517,6 +531,8 @@
     more = mo.error || (mo.data && mo.data.error) ? null : mo.data; // قبل تشغيل parent_accounts.sql تبقى الشاشة كما كانت
     var pr = await sb.rpc('parent_papers', { p_token: token });
     papers = pr.error || !pr.data || pr.data.error ? [] : pr.data.papers || []; // قبل تشغيل paper_files.sql لا يظهر تبويب أوراق العمل
+    var dc = await sb.rpc('parent_discipline', { p_token: token });
+    disc = dc.error || !dc.data || dc.data.error ? null : dc.data.kids || []; // قبل تشغيل discipline.sql لا يظهر تبويب المخالفات
     if (viaLogin && !document.querySelector('[data-logout]')) document.querySelector('header').insertAdjacentHTML('beforeend', '<button type="button" class="out" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M10 16l-4-4 4-4M6 12h10"/></svg>خروج</button>');
     document.getElementById('title').textContent = data.school || 'متابعة ولي الأمر';
     document.title = 'متابعة ولي الأمر — ' + (data.school || '');
