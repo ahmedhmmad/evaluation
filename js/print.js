@@ -1460,7 +1460,25 @@
     // 2) رقم الورقة علامة مائية رأسية في الهامش الأيسر لكل صفحة
     sheet.insertAdjacentHTML('beforeend', '<div class="sig-code">' + esc(d.code) + '</div>');
     // لا مكان لتوقيعه في الورقة: يوضع في آخرها
-    if (!placed) sheet.insertAdjacentHTML('beforeend', '<div style="text-align:left;margin-top:2mm">' + sigImgHtml(d).replace('margin:-6mm 0 -5mm', 'margin:0') + '</div>');
+    if (!placed) {
+      var end = '<div style="display:flex;justify-content:flex-end;margin-top:4mm;break-inside:avoid">' + sigEndHtml(d) + '</div>';
+      // الكشف الطويل: صف في آخر جدوله، فإن انتقل إلى صفحة جديدة بقي معه الهامش العلوي وعناوين الأعمدة
+      var tables = sheet.classList.contains('ls') ? sheet.querySelectorAll('table.rz') : [], last = tables[tables.length - 1];
+      var space = last && last.querySelector('thead td.pg-space'), bodies = last ? last.tBodies : [];
+      if (space && bodies.length) {
+        bodies[bodies.length - 1].insertAdjacentHTML('afterend', '<tbody><tr><td colspan="' + space.colSpan + '" style="border:0;background:none">' + end + '</td></tr></tbody>');
+      } else sheet.insertAdjacentHTML('beforeend', end);
+    }
+  }
+  // توقيع في آخر ورقة لا خانة فيها لصاحبه: صفته ثم اسمه ثم توقيعه
+  function sigEndHtml(d) {
+    var title = String(d.title || '').trim(), name = String(d.name || '').trim();
+    if (!title && name && norm(name) === norm(principalName())) title = principalTitle(); // لم يكتب المدير صفته في صفحة توقيعه
+    if (/^مدير\/?ة? الأكاديمية$/.test(title)) title = principalTitle(); // «مدير/ة» بحسب الإعداد: مدير أو مديرة
+    return '<div class="sig-end" style="text-align:center;min-width:50mm">' +
+      (title ? '<b style="display:block;font-family:var(--font-head);color:var(--navy)">' + esc(title) + '</b>' : '') +
+      (name ? '<div style="margin-bottom:1mm">' + esc(name) + '</div>' : '') +
+      sigImgHtml(d).replace('margin:-6mm 0 -5mm', 'margin:0') + '</div>';
   }
   function sigMeta() { return { cls: sheet.className, width: sheet.style.width, font: sheet.style.fontSize, land: !!printLandscape, fit: sheet.getAttribute('data-fit') || '' }; }
 
