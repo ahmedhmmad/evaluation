@@ -1191,6 +1191,7 @@
     else if (pendingCl) buildClaimSheet(pendingCl);
     else if (pendingTg) buildMyStudentsSheet();
     else if (pendingPsy) buildPsySheet(pendingPsy);
+    else if (pendingForm) buildFormSheet(pendingForm);
     else if (pendingTops) buildToppersSheet();
     else if (pendingTgSheet) buildGradeSheet(pendingTgSheet);
     else if (pendingSl) buildSlSheet(pendingSl);
@@ -1241,6 +1242,7 @@
     pendingCm = null;
     pendingArc = null;
     pendingPsy = null;
+    pendingForm = null;
     pendingCu = false;
     pendingOr = null;
     pendingMr = null;
