@@ -1470,14 +1470,14 @@
       } else sheet.insertAdjacentHTML('beforeend', end);
     }
   }
-  // توقيع في آخر ورقة لا خانة فيها لصاحبه: صفته ثم اسمه ثم توقيعه
+  // توقيع في آخر ورقة لا خانة فيها لصاحبه: صفته ثم اسمه ثم توقيعه. الخط بمقاس ثابت (pt) فلا يصغر مع تصغير خط الكشف
   function sigEndHtml(d) {
     var title = String(d.title || '').trim(), name = String(d.name || '').trim();
     if (!title && name && norm(name) === norm(principalName())) title = principalTitle(); // لم يكتب المدير صفته في صفحة توقيعه
     if (/^مدير\/?ة? الأكاديمية$/.test(title)) title = principalTitle(); // «مدير/ة» بحسب الإعداد: مدير أو مديرة
     return '<div class="sig-end" style="text-align:center;min-width:50mm">' +
-      (title ? '<b style="display:block;font-family:var(--font-head);color:var(--navy)">' + esc(title) + '</b>' : '') +
-      (name ? '<div style="margin-bottom:1mm">' + esc(name) + '</div>' : '') +
+      (title ? '<b style="display:block;font-family:var(--font-head);font-size:13pt;line-height:1.5;color:var(--navy)">' + esc(title) + '</b>' : '') +
+      (name ? '<div style="margin-bottom:1mm;font-family:var(--font-head);font-size:13pt;font-weight:700;line-height:1.5;white-space:nowrap">' + esc(name) + '</div>' : '') +
       sigImgHtml(d).replace('margin:-6mm 0 -5mm', 'margin:0') + '</div>';
   }
   function sigMeta() { return { cls: sheet.className, width: sheet.style.width, font: sheet.style.fontSize, land: !!printLandscape, fit: sheet.getAttribute('data-fit') || '' }; }
