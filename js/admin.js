@@ -190,7 +190,7 @@
       var self = u.id === S.uid;
       // حسابات المعلمين تُدار من تبويب «بيانات العاملين»
       var isTeacher = u.role === 'teacher';
-      var opts = Object.keys(ROLES).filter(function (k) { return (isTeacher || k !== 'teacher') && (k !== 'observer' || roColumn()) && (k !== 'gensup' || titleColumn()); }).map(function (k) {
+      var opts = Object.keys(ROLES).filter(function (k) { return (isTeacher || k !== 'teacher') && (k !== 'observer' || roColumn()) && (k !== 'gensup' || titleColumn()) && (k !== 'counselor' || !S.psychMissing || u.role === 'counselor'); }).map(function (k) {
         return '<option value="' + k + '"' + (roleKey(u) === k ? ' selected' : '') + '>' + ROLES[k] + '</option>';
       }).join('');
       return '<tr><td>' + esc(u.full_name || '—') + '</td><td dir="ltr" style="text-align:right">' + esc(displayName(u.email)) + '</td>' +
@@ -249,7 +249,7 @@
             '<div><label class="field" for="nu-login">اسم المستخدم <span class="req">*</span></label><input type="text" id="nu-login" required dir="ltr" style="text-align:right" autocomplete="off" placeholder="مثال: registrar1"></div>' +
             '<div><label class="field" for="nu-pw">كلمة المرور المؤقتة <span class="req">*</span></label><input type="text" id="nu-pw" required minlength="6" dir="ltr" style="text-align:right" autocomplete="off" value="' + esc(S.defaultPw || '') + '"></div>' +
             '<div><label class="field" for="nu-role">الصلاحية</label><select id="nu-role"><option value="registrar">' + ROLES.registrar + '</option><option value="attclerk">' + ROLES.attclerk + '</option><option value="supervisor">' + ROLES.supervisor + '</option><option value="viewer">' + ROLES.viewer + '</option><option value="manager">' + ROLES.manager + '</option>' +
-              (roColumn() ? '<option value="observer">' + ROLES.observer + '</option>' : '') + '</select></div>' +
+              (roColumn() ? '<option value="observer">' + ROLES.observer + '</option>' : '') + (S.psychMissing ? '' : '<option value="counselor">' + ROLES.counselor + '</option>') + '</select></div>' +
           '</div><div class="actions"><button type="submit" class="btn primary">إنشاء الحساب</button></div></form></div>');
   }
 

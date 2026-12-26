@@ -296,6 +296,16 @@
   .msg { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--red-soft); color: var(--red); font-weight: 600; }
   .info { padding: 10px 12px; border-radius: 8px; background: var(--green-soft); color: var(--green); font-weight: 600; margin-bottom: 16px; }
   .table-wrap { overflow-x: auto; }
+  /* الدعم النفسي (js/psych.js) */
+  .psy-filters { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px 14px; }
+  .psy-filters select, .psy-filters input { width: 100%; }
+  #psy-form .grid2 > div { min-width: 0; }
+  #psy-form select, #psy-form textarea, #psy-form input { width: 100%; box-sizing: border-box; }
+  .psy-wide { grid-column: 1 / -1; }
+  .psy-text { white-space: pre-line; overflow-wrap: anywhere; min-width: 150px; max-width: 320px; }
+  .psy-acts, .psy-hits { display: flex; flex-wrap: wrap; gap: 6px; }
+  .psy-err { color: var(--red); font-weight: 600; }
+  @media (max-width: 640px) { #psy-form .grid2 { grid-template-columns: 1fr; } }
 
   #toast {
     position: fixed; bottom: 20px; inset-inline: 16px; margin: 0 auto; max-width: 480px;
@@ -1687,10 +1697,10 @@
 <script>
 /* سكربت الموقع مقسَّم إلى ملفات في مجلد js تُحمَّل بهذا الترتيب، وكلها في نطاق واحد مشترك (كأنها ملف واحد).
    غيّر APP_BUILD مع كل تعديل في أي ملف منها: به يأخذ المتصفح الملفات كلها بنسخة واحدة جديدة. */
-var APP_BUILD = '26/12 — 6';
+var APP_BUILD = '26/12 — 7';
 (function () {
   var v = '?v=' + encodeURIComponent(APP_BUILD);
-  ['core', 'staff', 'students', 'transport', 'admin', 'integrations', 'router', 'affairs', 'exams', 'toppers', 'gradestatus', 'archive', 'assess', 'timetable-base', 'staff-attendance', 'payroll', 'papers', 'staff-sheets', 'timetable', 'attendance', 'messaging', 'reports', 'monthly', 'finreport', 'psych-data', 'print', 'start'].forEach(function (n) {
+  ['core', 'staff', 'students', 'transport', 'admin', 'integrations', 'router', 'affairs', 'exams', 'toppers', 'gradestatus', 'archive', 'assess', 'timetable-base', 'staff-attendance', 'payroll', 'papers', 'staff-sheets', 'timetable', 'attendance', 'messaging', 'reports', 'monthly', 'finreport', 'psych-data', 'psych', 'print', 'start'].forEach(function (n) {
     document.write('<script src="js/' + n + '.js' + v + '"><\/script>');
   });
 })();

@@ -57,6 +57,7 @@
     attclerk: 'مسجِّل حضور (تطبيق الموبايل فقط)',
     supervisor: 'مشرف تربوي',
     manager: 'مدير (مشاهدة فقط)',
+    counselor: 'مرشد نفسي',
     // ليس دورًا في القاعدة: دور المدير مع role_title (supabase/general_supervisor.sql)، فصلاحياته صلاحيات المدير
     gensup: 'مشرف عام (مثل المدير)',
     // ليس دورًا في القاعدة: دور المدير مع read_only (supabase/outside_accounts.sql)، فيرى ما يراه المدير ولا يكتب شيئًا
@@ -223,7 +224,7 @@
      ويُرسل مع كل طلب إلى القاعدة، فتقبله القاعدة فقط إن كانت الشاشة ممنوحة له. عند الخروج منها يعود إلى صلاحيته */
   var ACT_AREA = '';
   // شاشات لا تُمنح: الرئيسية، الإعدادات والمستخدمون، سجل التعديلات، وما هو خاص بصاحب الحساب
-  var PERM_SKIP = ['home', 'admin', 'audit', 'integrations', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades', 'monthly', 'finreport'];
+  var PERM_SKIP = ['home', 'admin', 'audit', 'integrations', 'results', 'signatures', 'mine', 'papers', 'mystudents', 'thome', 'examgrades', 'monthly', 'finreport', 'psych'];
   // مسارات فرعية لا تبدأ بمسار الشاشة نفسها
   var PERM_ALIAS = { teachers: ['#/t/'], visits: ['#/v/'] };
   function permsColumn() { var b = S.baseProfile || S.profile; return !!b && 'perms' in b; }
@@ -274,6 +275,8 @@
   function canStudents() { return isAdmin() || isRegistrar() || isManager(); }
   // المشرف التربوي: يستعرض بيانات العاملين والطلاب حسب الشعب، ولا يعدّل فيهما شيئًا
   function isSup() { return role() === 'supervisor'; }
+  // المرشد النفسي: لا يرى من الموقع غير قسم الدعم النفسي (js/psych.js)
+  function isCounselor() { return psyRole() === 'counselor'; }
   function supViewPage() { return isSup() && (location.hash === '#/staff' || /^#\/classes/.test(location.hash)); }
   // شاشة الحضور والغياب: يراها ويصدّر كشوفها من يرى الطلاب والمشرف (supabase/attendance_supervisor.sql)؛ ويسجّل الحضور المدير العام والمسجِّل فقط
   function canAttView() { return canStudents() || role() === 'supervisor'; }
@@ -376,6 +379,7 @@
     S.teachers = []; S.users = []; S.settings = null; S.results = null;
     S.visits = []; S.statements = []; S.visitsMissing = false; S.defaultPw = ''; S.accountsMissing = false;
     S.students = []; S.studentsMissing = false; S.regMissing = false;
+    S.psy = null; S.psychMissing = true;
     S.tGroups = []; S.tMembers = []; S.tPay = {}; S.tTop = {}; S.transportMissing = false;
     S.ttSessions = []; S.ttConfig = null; S.ttMissing = false; S.dash = null; S.pLinks = null; S.subs = null; S.sa = null; S.botKey = null;
 
@@ -401,6 +405,8 @@
         }
         if (relink.length) toast('أُعيد ربط ' + relink.length + ' من حسابات المعلمين بسجلاتهم: ' + relink.map(function (t) { return t.name; }).join('، '));
       }
+      // قسم الدعم النفسي مُجهَّز في القاعدة؟ (supabase/psych.sql): به يظهر دور «مرشد نفسي» في الحسابات
+      if (isAdmin()) S.psychMissing = await colMissing('psych_sessions', 'id');
       S.prAccess = '';
       if (isManager()) {
         var pa = await sb.from('payroll_access').select('can_edit').eq('user_id', S.uid).maybeSingle();
@@ -446,6 +452,9 @@
     } else if (isTeacherRole()) {
       await loadTimetable(); // «جدولي»
       txState().loaded = false; txLoad(); // الاختبارات المكلَّف بها (إن وُجدت) تظهر في القائمة
+    } else if (isCounselor()) {
+      var own = await sb.from('settings').select('*').eq('id', 1).maybeSingle();
+      S.settings = own.data || null;
     } else if (isRegistrar()) {
       var reg = await Promise.all([sb.from('settings').select('*').eq('id', 1).maybeSingle(), loadStudents(), loadTransport()]);
       S.settings = reg[0].data || null;
@@ -470,6 +479,7 @@
 
   async function doSync(quiet) {
     if (!S.ready) return false;
+    if (ui.psy && ui.psy.edit && !quiet) { toast('نموذج الدعم النفسي مفتوح: احفظه أو اضغط «إلغاء»، ثم زامن', true); return false; }
     if (!canStudents()) { await flush(); await loadAll(); return true; }
     // نموذج بقي مفتوحًا في صفحة غير المعروضة: لا يُرى ولا يُحفظ منه شيء، فيُغلق
     if (ui.editStudent != null && location.hash !== '#/students') ui.editStudent = null;
@@ -742,6 +752,8 @@
   var sideNav = document.getElementById('side-nav');
 
   var ICONS = {
+    // الدعم النفسي: قلب
+    psych: 'M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z',
     // التوقيع الإلكتروني: خط توقيع وقلم
     signatures: 'M3 17c3-4 5-4 6 0s3 2 5-2M3 21h18M15 4l5 5-8 8H7v-5z',
     // دوامي وراتبي: ساعة
@@ -825,6 +837,7 @@
     if (isMemorizer()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/examgrades', 'examgrades', 'رصد الاختبارات'], ['#/exams', 'exams', 'الاختبارات']] });
     else if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
     else if (isAdmin() || isManager()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/grades', 'grades', 'الدرجات'], ['#/toppers', 'toppers', 'الأوائل'], ['#/gradestatus', 'gradestatus', 'متابعة الرصد'], ['#/quranstatus', 'quranstatus', 'معلمو القرآن']); });
+    if (psyRole() === 'director' || psyRole() === 'admin') groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/psych', 'psych', 'الدعم النفسي']); });
     if (isAdmin()) groups.forEach(function (g) { if (g.title === 'الإدارة') g.items.push(['#/gradecfg', 'gradecfg', 'إعداد الدرجات']); });
     if (arcNavOk()) groups.push({ title: 'الوثائق', items: [['#/archive', 'archive', 'الأرشيف']] });
     if (!isTeacherRole() && (isStaff() || isRegistrar() || S.myStaff)) groups.push({ title: 'التوقيعات', items: [['#/signatures', 'signatures', 'التوقيع الإلكتروني']] });
@@ -851,6 +864,7 @@
     return out;
   }
   function navModel0() {
+    if (isCounselor()) return [{ items: [['#/psych', 'psych', 'الدعم النفسي']] }];
     if (isRegistrar()) return [{ title: 'الطلاب', items: [['#/students', 'students', 'تسجيل الطلاب'], ['#/classes', 'classes', 'الطلاب حسب الشعب'], ['#/attendance', 'attendance', 'الحضور والغياب'], ['#/reports', 'reports', 'التقارير'], ['#/transport', 'transport', 'المواصلات'], ['#/messages', 'messages', 'رسائل واتساب']] }];
     if (!isStaff()) return [{ items: (isTeacherRole() ? [['#/thome', 'home', 'الرئيسية']] : []).concat([['#/', 'results', 'نتائج التقييم']], isTeacherRole() ? [['#/timetable', 'timetable', 'جدولي']] : []) }];
     var groups = [
@@ -877,6 +891,7 @@
   function activeKey() {
     var h = location.hash;
     if (h === '#/mine' && S.myStaff) return 'mine';
+    if (h === '#/psych' && psyRole()) return 'psych';
     if (h === '#/papers' && canPapers()) return 'papers';
     if (h === '#/thome' && isTeacherRole()) return 'thome';
     if (h === '#/mystudents' && isTeacherRole()) return 'mystudents';
