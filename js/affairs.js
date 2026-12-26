@@ -6,7 +6,7 @@
   var AF_ABS = [['', 'كل الطلاب'], ['1', 'غابوا يومًا فأكثر'], ['3', 'غابوا 3 أيام فأكثر'], ['5', 'غابوا 5 أيام فأكثر'], ['10', 'غابوا 10 أيام فأكثر'], ['0', 'لم يغيبوا']];
 
   var pendingWarn = null;
-  function afUi() { return ui.af || (ui.af = { q: '', cls: '', reg: '', abs: '', ride: '', from: '', to: '', rows: null, loadedFrom: '', loading: false }); }
+  function afUi() { return ui.af || (ui.af = { q: '', cls: '', reg: '', abs: '', ride: '', gender: '', from: '', to: '', rows: null, loadedFrom: '', loading: false }); }
   function afYearStart() { var m = /(\d{4})/.exec(academicYear()); return (m ? m[1] : String(new Date().getFullYear())) + '-08-01'; }
   function afCurrent() { var m = location.hash.match(/^#\/affairs\/([^/]+)\/(absence|file|warning|consent)$/); return m ? findStudent(m[1]) : null; }
   function afView() { var m = location.hash.match(/\/(absence|file|warning|consent)$/); return m ? m[1] : 'absence'; }
@@ -520,7 +520,7 @@
   }
   function afAgeText(x) { var a = afAge(x); return a == null ? '—' : a + (a >= 3 && a <= 10 ? ' سنوات' : ' سنة'); }
   function afHas(v) { return v !== '' && v != null; }
-  function afShown() { var u = afUi(); return !!(u.cls || u.q.trim() || afHas(u.ageFrom) || afHas(u.ageTo)); }
+  function afShown() { var u = afUi(); return !!(u.cls || u.q.trim() || u.gender || afHas(u.ageFrom) || afHas(u.ageTo)); }
 
   function afFiltered(per) {
     var u = afUi(), q = norm(u.q), digits = latinDigits(u.q).replace(/\D/g, ''), groupOf = u.ride ? transportGroupOf() : null;
@@ -529,6 +529,7 @@
       if (st !== 'final' && st !== 'reserve') return false;
       if (u.cls && x.class_name !== u.cls) return false;
       if (u.reg && st !== u.reg) return false;
+      if (u.gender && String(stVal(x, 'gender') || '') !== u.gender) return false;
       if (afHas(u.ageFrom) || afHas(u.ageTo)) {
         var ag = afAge(x);
         if (ag == null) return false;
@@ -555,6 +556,7 @@
   function afFilterInfo() {
     var u = afUi(), info = [];
     if (afHas(u.ageFrom) || afHas(u.ageTo)) info.push(['العمر', (afHas(u.ageFrom) ? 'من ' + u.ageFrom : '') + (afHas(u.ageTo) ? ' إلى ' + u.ageTo : '') + ' سنة']);
+    if (u.gender) info.push(['الجنس', afGenderText()]);
     if (u.cls) info.push(['الشعبة', u.cls]);
     if (u.reg) info.push(['الحالة', u.reg === 'reserve' ? 'احتياط' : 'تسجيل نهائي']);
     if (u.q.trim()) info.push(['بحث', u.q.trim()]);
@@ -577,6 +579,11 @@
     return st;
   }
 
+  // الجنس المختار في البحث: «ذكور» أو «إناث»، أو فارغ للكل
+  function afGenderText() { return { 'ذكر': 'ذكور', 'أنثى': 'إناث' }[afUi().gender] || ''; }
+  // بيان العدد في الغلاف وملف Excel: «عدد الأطفال (إناث) من سن 5 إلى سن 10 سنوات»
+  function afStatementText() { var g = afGenderText(); return 'عدد الأطفال ' + (g ? '(' + g + ') ' : '') + (afAgeRangeText() || 'بحسب شروط البحث'); }
+
   // نص نطاق العمر: «من سن 5 إلى سن 10 سنوات»
   function afAgeRangeText() {
     var u = afUi();
@@ -588,21 +595,18 @@
 
   // صفحة الغلاف: بيان بعدد الأطفال بحسب البحث، وتوزيعهم حسب العمر والشعبة، وتشغل صفحة كاملة
   function afCoverHtml(list) {
-    var st = afStats(list), range = afAgeRangeText(), info = afFilterInfo().filter(function (p) { return p[0] !== 'العمر'; });
-    var hasG = st.m + st.f > 0;
+    var st = afStats(list), info = afFilterInfo().filter(function (p) { return p[0] !== 'العمر' && p[0] !== 'الجنس'; });
+    var hasG = !afUi().gender && st.m + st.f > 0; // عند اختيار جنس واحد لا حاجة لعمودي الذكور والإناث
     var th = function (a) { return a.map(function (t) { return '<th>' + t + '</th>'; }).join(''); };
     var tr = function (k, o) { return '<tr><td class="c"><b>' + k + '</b></td><td class="c"><b>' + o.n + '</b></td>' + (hasG ? '<td class="c">' + o.m + '</td><td class="c">' + o.f + '</td>' : '') + '</tr>'; };
     var ages = Object.keys(st.byAge).map(Number).sort(function (a, b) { return a - b; });
     var clsNames = Object.keys(st.byCls).sort(function (a, b) { return classRank(a) - classRank(b) || a.localeCompare(b, 'ar'); });
-    var statement = range
-      ? 'عدد الأطفال ' + range
-      : 'عدد الأطفال بحسب شروط البحث';
     var cond = info.map(function (p) { return p[0] + ': ' + p[1]; }).join(' · ');
     return '<div class="af-cover" style="min-height:262mm;break-after:page;page-break-after:always;padding-top:12mm">' +
       letterhead() +
       '<div class="rt" style="margin-top:14mm"><h1>بيان بأعداد الأطفال</h1><div class="rt-info"><span><b>تاريخ الإصدار:</b> ' + dmy(todayISO()) + '</span></div></div>' +
       '<div class="rbox" style="margin:10mm 0;text-align:center;padding:8mm 6mm">' +
-        '<div style="font-size:1.25em;margin-bottom:4mm">' + esc(statement) + '</div>' +
+        '<div style="font-size:1.25em;margin-bottom:4mm">' + esc(afStatementText()) + '</div>' +
         '<div style="font-family:var(--font-head);font-size:3.2em;font-weight:800;color:var(--navy-dark);line-height:1.2">' + st.n + ' <span style="font-size:.4em;font-weight:700">' + (st.n === 1 ? 'طفل' : 'طفلًا') + '</span></div>' +
         (hasG ? '<div style="margin-top:3mm">ذكور: <b>' + st.m + '</b> · إناث: <b>' + st.f + '</b></div>' : '') +
         (cond ? '<div style="margin-top:3mm;color:#5e6b80">' + esc(cond) + '</div>' : '') +
@@ -637,11 +641,11 @@
       await loadXlsx();
       var wb = XLSX.utils.book_new(), used = {};
       wb.Workbook = { Views: [{ RTL: true }] };
-      var st = afStats(list), range = afAgeRangeText(), hasG = st.m + st.f > 0;
+      var st = afStats(list), hasG = !afUi().gender && st.m + st.f > 0;
       var ages = Object.keys(st.byAge).map(Number).sort(function (a, b) { return a - b; });
       var clsNames = Object.keys(st.byCls).sort(function (a, b) { return classRank(a) - classRank(b) || a.localeCompare(b, 'ar'); });
       var row = function (k, o) { return hasG ? [k, o.n, o.m, o.f] : [k, o.n]; };
-      xlsxSheet(wb, used, 'بيان', [[schoolName()], ['بيان بأعداد الأطفال'], [range ? 'عدد الأطفال ' + range : 'عدد الأطفال بحسب شروط البحث', st.n], hasG ? ['ذكور', st.m, 'إناث', st.f] : [], [],
+      xlsxSheet(wb, used, 'بيان', [[schoolName()], ['بيان بأعداد الأطفال'], [afStatementText(), st.n], hasG ? ['ذكور', st.m, 'إناث', st.f] : [], [],
         ['العمر (سنة)', 'العدد'].concat(hasG ? ['ذكور', 'إناث'] : [])].concat(ages.map(function (a) { return row(a, st.byAge[a]); }), st.noAge ? [['بلا تاريخ ميلاد', st.noAge]] : [], [[], ['الشعبة', 'العدد'].concat(hasG ? ['ذكور', 'إناث'] : [])],
         clsNames.map(function (c) { return row(c, st.byCls[c]); })), [24, 12, 10, 10]);
       xlsxSheet(wb, used, 'الطلاب', [[schoolName()], ['قائمة الطلاب' + (info.length ? ' — ' + info.map(function (p) { return p[0] + ': ' + p[1]; }).join(' · ') : '')], ['عدد الطلاب: ' + list.length], [],
@@ -649,7 +653,7 @@
         var b = stVal(x, 'birth_date');
         return [i + 1, x.full_name + rsvText(x), x.class_name || '', b ? dmy(b) : '', afAge(x) == null ? '' : afAge(x), stVal(x, 'guardian_name') || '', plainPhone(x.phone), plainPhone(x.whatsapp)];
       })), [5, 32, 12, 14, 8, 28, 15, 15]);
-      XLSX.writeFile(wb, 'قائمة-الطلاب-' + todayISO() + '.xlsx');
+      XLSX.writeFile(wb, 'قائمة-الطلاب-' + (afGenderText() ? afGenderText() + '-' : '') + todayISO() + '.xlsx');
     } catch (err) {
       toast(err.message, true);
     }
@@ -657,7 +661,7 @@
 
   function afResultsHtml(per) {
     var u = afUi();
-    if (!afShown()) return '<div class="empty">اختر الشعبة، أو اكتب اسم الطالب أو رقم هويته، أو حدّد الفئة العمرية، لتظهر النتائج.</div>';
+    if (!afShown()) return '<div class="empty">اختر الشعبة، أو اكتب اسم الطالب أو رقم هويته، أو حدّد الفئة العمرية أو الجنس، لتظهر النتائج.</div>';
     return afRowsHtml(afFiltered(per), per);
   }
 
@@ -821,6 +825,7 @@
       '<div class="toolbar" style="align-items:center;margin:8px 0 0"><b style="font-size:.95rem">العمر:</b>' +
         '<label class="field" for="af-a1" style="margin:0">من</label><input type="number" id="af-a1" min="0" max="30" step="1" placeholder="سنة" style="width:6em" value="' + esc(u.ageFrom == null ? '' : u.ageFrom) + '">' +
         '<label class="field" for="af-a2" style="margin:0">إلى</label><input type="number" id="af-a2" min="0" max="30" step="1" placeholder="سنة" style="width:6em" value="' + esc(u.ageTo == null ? '' : u.ageTo) + '">' +
+        '<select id="af-gender" aria-label="الجنس" style="width:auto">' + afOpts([['', 'الجنس: الكل'], ['ذكر', 'ذكور'], ['أنثى', 'إناث']], u.gender) + '</select>' +
         '<span style="flex:1"></span><a class="btn" href="#/affairs/suspend" title="فصل تأديبي لفترة: يُسجَّل الطالب «ف» في أيامه ولا يُحتسب غيابًا">الفصل المؤقت' + (spActive() ? ' <b>(' + spActive() + ')</b>' : '') + '</a><a class="btn" href="#/affairs/expel" title="حالة الطالب «مفصول»: يخرج من شعبته وباصه وكشوف الحضور وكل القيود">الفصل النهائي' + (S.students.some(isExpelled) ? ' <b>(' + S.students.filter(isExpelled).length + ')</b>' : '') + '</a><a class="btn" href="#/affairs/collect" title="إدخال حقل واحد (مثل مقاس التيشيرت) لكل شعبة، مع طباعة القائمة فارغة أو مُدخَلة">جمع بيانات الشعب</a><a class="btn" href="#/affairs/lists" title="قوائم بعنوان يُختار فيها الطلاب (مثل الموافقين على التطعيم) وتُطبع حسب الشعبة">قوائم الطلاب (موافقات وغيرها)</a><span id="af-exp">' + afExportBtns(shown && list.length) + '</span></div>' +
       '<p class="hint" style="margin:8px 0 0">' + (u.loading ? 'جارٍ جلب سجلات الحضور…' : u.attErr ? 'تعذّر جلب سجلات الحضور.' : 'الغياب من ' + dmy(u.loadedFrom || u.from) + ' إلى اليوم.') +
         ' مرّر الفأرة على «سجل الغياب» لترى ملخصه، واضغط عليه أو على «ملف الطالب» للانتقال إلى شاشته.' + (shown ? ' الطلاب: <b id="af-n">' + list.length + '</b>' : '<span id="af-n"></span>') + '</p></div>' +
@@ -1077,7 +1082,7 @@
       return render();
     }
     if (!/^#\/affairs/.test(location.hash)) return;
-    var u = afUi(), id = e.target.id, map = { 'af-cls': 'cls', 'af-reg': 'reg', 'af-abs': 'abs', 'af-ride': 'ride' };
+    var u = afUi(), id = e.target.id, map = { 'af-cls': 'cls', 'af-reg': 'reg', 'af-abs': 'abs', 'af-ride': 'ride', 'af-gender': 'gender' };
     if (map[id]) { u[map[id]] = e.target.value; return afRefreshList(); }
     if (id === 'af-from' || id === 'af-to') {
       u[id === 'af-from' ? 'from' : 'to'] = e.target.value;
