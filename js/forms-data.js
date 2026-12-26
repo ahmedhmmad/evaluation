@@ -124,8 +124,21 @@
   // تُوقَّع على الورق: التوقيع الإلكتروني يجعل نصها مقروءًا برمزها دون دخول
   function buildFormSheet(job) {
     sheet.setAttribute('data-nosign', '1');
+    if (job.log) return buildFormLog(job.log);
     sheet.className = 'fm-sheet fm-' + job.kind;
     sheet.innerHTML = frmSheetHtml(job.kind, job.rec);
     fitSheet();
   }
   function formPrint(kind, rec) { pendingForm = { kind: kind, rec: rec }; printNow(); }
+  // log: { title, head, rows }
+  function buildFormLog(log) {
+    var n = log.head.length;
+    printLandscape = true;
+    sheet.style.width = '267mm';
+    sheet.className = 'ls';
+    sheet.innerHTML = '<table class="rz"><thead><tr><td class="pg-space" colspan="' + n + '"></td></tr><tr><td class="ls-head" colspan="' + n + '">' +
+      reportHead(log.title, [['العدد', log.rows.length]]) + '</td></tr><tr>' + log.head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      log.rows.map(function (row) { return '<tr>' + row.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody><tfoot><tr><td class="pg-space" colspan="' + n + '"></td></tr></tfoot></table>';
+  }
+  function frmPrintLog(log) { pendingForm = { log: log }; printNow(); }
