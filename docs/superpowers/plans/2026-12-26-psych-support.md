@@ -10,7 +10,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-26-psych-support-design.md`
 
-**Reference implementation (read, do not copy blindly):** `d:/forsan` on `main`: `supabase/23_psych_support.sql`, `set_psych_status` in `supabase/17_permissions.sql`, `js/psych-data.js`, `js/psych.js`, `js/psych-docs.js`. Its helpers (`FG`, `F.AFF`, `F.openEditor`) do not exist here.
+**Reference implementation:** the existing section this was modelled on; its helpers do not exist here.
 
 ## Global Constraints
 
@@ -44,7 +44,7 @@
 **Interfaces:**
 - Produces:
   - `psych_role() returns text` — `'admin'` (superadmin), `'counselor'`, `'director'` (manager, `read_only` not true, `role_title` <> `general_supervisor`), else `''`. Reads `profiles` by `auth.uid()`; missing optional columns read through `to_jsonb(p)`.
-  - Tables `psych_consultations`, `psych_followups`, `psych_sessions`, `psych_groups`: columns and checks as in the Forsan file, except `student_id uuid references students(id) on delete set null`, `student_name text` and `class_name text` stamped by trigger, and `psych_groups.class_names text[]` (1–30, client-written).
+  - Tables `psych_consultations`, `psych_followups`, `psych_sessions`, `psych_groups`: columns and checks as in the reference file, except `student_id uuid references students(id) on delete set null`, `student_name text` and `class_name text` stamped by trigger, and `psych_groups.class_names text[]` (1–30, client-written).
   - `psych_students() returns table(id uuid, full_name text, class_name text)` — empty for `''`.
   - `set_psych_status(p_kind text, p_id uuid, p_to text, p_note text, p_seen timestamptz) returns void`, `p_kind` in `session|group`.
   - `psych_restore(p_table text, p_rows jsonb) returns int` — `admin` only, the four tables only, inserts missing ids verbatim (`on conflict (id) do nothing`), returns the number added.
@@ -94,7 +94,7 @@ Tests in `sql.test.mjs` (one `test()` each):
   - `psyActions`: counselor draft → `edit,send,delete,print`; counselor review → `view,print`; director draft → `view,print`; director review → `view,approve,return,print`; director approved → `view,return,print`; admin draft → `edit,send,delete,print`.
   - `psyDocHtml` escapes `<b>` in names and text, and shows the approval date only when approved.
 - [ ] **Step 2: Run** — Expected: FAIL, file not found.
-- [ ] **Step 3: Implement.** Labels copied verbatim from the Forsan `psych-data.js`.
+- [ ] **Step 3: Implement.** Labels copied verbatim from the reference `psych-data.js`.
 - [ ] **Step 4: Run tests and `node tools/check.js`** — Expected: pass.
 - [ ] **Step 5: Commit** — `Add psychological support constants and logic`
 
