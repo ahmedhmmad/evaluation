@@ -361,6 +361,14 @@
   function arcTakeCapture(doc, frame) {
     if (!ARC.capture) return false;
     arcArm(false);
+    // ورقة سرية (الدعم النفسي): لا تُطبع ولا تُحفظ في تصنيف يطّلع عليه غير المخوّلين
+    var page = doc.getElementById('print-sheet');
+    if (page && page.hasAttribute('data-private')) {
+      frame.remove();
+      printLandscape = false;
+      toast('سجلات الدعم النفسي سرية ولا تُؤرشف. اضغط الطباعة مرة أخرى لطباعتها.', true);
+      return true;
+    }
     var html = '<!DOCTYPE html>' + doc.documentElement.outerHTML;
     var h1 = doc.querySelector('.rt h1, h1');
     var title = h1 ? h1.textContent.replace(/\s+/g, ' ').trim() : '';

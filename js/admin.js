@@ -190,7 +190,7 @@
       var self = u.id === S.uid;
       // حسابات المعلمين تُدار من تبويب «بيانات العاملين»
       var isTeacher = u.role === 'teacher';
-      var opts = Object.keys(ROLES).filter(function (k) { return (isTeacher || k !== 'teacher') && (k !== 'observer' || roColumn()) && (k !== 'gensup' || titleColumn()); }).map(function (k) {
+      var opts = Object.keys(ROLES).filter(function (k) { return (isTeacher || k !== 'teacher') && (k !== 'observer' || roColumn()) && (k !== 'gensup' || titleColumn()) && (k !== 'counselor' || !S.psychMissing || u.role === 'counselor'); }).map(function (k) {
         return '<option value="' + k + '"' + (roleKey(u) === k ? ' selected' : '') + '>' + ROLES[k] + '</option>';
       }).join('');
       return '<tr><td>' + esc(u.full_name || '—') + '</td><td dir="ltr" style="text-align:right">' + esc(displayName(u.email)) + '</td>' +
@@ -249,7 +249,7 @@
             '<div><label class="field" for="nu-login">اسم المستخدم <span class="req">*</span></label><input type="text" id="nu-login" required dir="ltr" style="text-align:right" autocomplete="off" placeholder="مثال: registrar1"></div>' +
             '<div><label class="field" for="nu-pw">كلمة المرور المؤقتة <span class="req">*</span></label><input type="text" id="nu-pw" required minlength="6" dir="ltr" style="text-align:right" autocomplete="off" value="' + esc(S.defaultPw || '') + '"></div>' +
             '<div><label class="field" for="nu-role">الصلاحية</label><select id="nu-role"><option value="registrar">' + ROLES.registrar + '</option><option value="attclerk">' + ROLES.attclerk + '</option><option value="supervisor">' + ROLES.supervisor + '</option><option value="viewer">' + ROLES.viewer + '</option><option value="manager">' + ROLES.manager + '</option>' +
-              (roColumn() ? '<option value="observer">' + ROLES.observer + '</option>' : '') + '</select></div>' +
+              (roColumn() ? '<option value="observer">' + ROLES.observer + '</option>' : '') + (S.psychMissing ? '' : '<option value="counselor">' + ROLES.counselor + '</option>') + '</select></div>' +
           '</div><div class="actions"><button type="submit" class="btn primary">إنشاء الحساب</button></div></form></div>');
   }
 
@@ -840,7 +840,12 @@
     { name: 'teacher_absences', label: 'غياب المعلمين', key: 'id' },
     { name: 'substitutions', label: 'حصص الاحتياط', key: 'id' },
     { name: 'staff_hours', label: 'الوقت الرسمي للدوام', key: 'id' },
-    { name: 'staff_attendance', label: 'دوام الموظفين', key: 'teacher_id,day' }
+    { name: 'staff_attendance', label: 'دوام الموظفين', key: 'teacher_id,day' },
+    // الدعم النفسي (supabase/psych.sql): تُستعاد بدالتها، فتُضاف السجلات الناقصة كما كانت ولا يُمس سجل قائم ولا اعتماده
+    { name: 'psych_consultations', label: 'الاستشارات النفسية', key: 'id', rpc: 'psych_restore' },
+    { name: 'psych_followups', label: 'متابعة الدعم النفسي', key: 'id', rpc: 'psych_restore' },
+    { name: 'psych_sessions', label: 'جلسات الإرشاد', key: 'id', rpc: 'psych_restore' },
+    { name: 'psych_groups', label: 'حصص التوجيه', key: 'id', rpc: 'psych_restore' }
   ];
   var BACKUP_MARK = 'third-pillar-backup';
 
@@ -891,7 +896,8 @@
         box.textContent = 'جارٍ الاستعادة… ' + t.label + ' (' + Math.min(from + 200, rows.length) + ' من ' + rows.length + ')';
         var opts = { onConflict: t.key };
         if (t.insertOnly) opts.ignoreDuplicates = true;
-        var r = await sb.from(t.name).upsert(rows.slice(from, from + 200), opts);
+        var part = rows.slice(from, from + 200);
+        var r = await (t.rpc ? sb.rpc(t.rpc, { p_table: t.name, p_rows: part }) : sb.from(t.name).upsert(part, opts));
         if (r.error) { errors.push(t.label + ': ' + r.error.message); break; }
         done += Math.min(200, rows.length - from);
       }

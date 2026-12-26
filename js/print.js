@@ -153,11 +153,11 @@
       var nu = function (id) { return document.getElementById(id).value.trim(); };
       // دالة إنشاء الحساب لا تقبل «مدير»: يُنشأ مشاهدًا ثم تُرفع صلاحيته
       var wantRole = nu('nu-role');
-      var made = await sb.rpc('create_user_account', { p_name: nu('nu-name'), p_login: toEmail(nu('nu-login')), p_password: document.getElementById('nu-pw').value, p_role: wantRole === 'manager' || wantRole === 'observer' ? 'viewer' : wantRole });
+      var made = await sb.rpc('create_user_account', { p_name: nu('nu-name'), p_login: toEmail(nu('nu-login')), p_password: document.getElementById('nu-pw').value, p_role: wantRole === 'manager' || wantRole === 'observer' || wantRole === 'counselor' ? 'viewer' : wantRole });
       if (made.error) return accountRpcFail(made.error);
-      if (wantRole === 'manager' || wantRole === 'observer') {
+      if (wantRole === 'manager' || wantRole === 'observer' || wantRole === 'counselor') {
         var mr = await sb.from('profiles').update(rolePatch(wantRole)).eq('id', made.data);
-        if (mr.error) toast('أُنشئ الحساب مشاهدًا؛ شغّل supabase/manager.sql ثم غيّر صلاحيته', true);
+        if (mr.error) toast('أُنشئ الحساب مشاهدًا؛ شغّل supabase/' + (wantRole === 'counselor' ? 'psych.sql' : 'manager.sql') + ' ثم غيّر صلاحيته', true);
       }
       var list = await sb.from('profiles').select('*').order('created_at');
       if (!list.error) S.users = list.data || [];
@@ -1172,6 +1172,7 @@
     var v = currentVisit(), o = currentTeacher() || currentResult();
     printLandscape = false;
     sheet.removeAttribute('data-nosign');
+    sheet.removeAttribute('data-private');
     sheet.removeAttribute('data-gall');
     sheet.style.paddingBottom = '';
     sheet.style.width = '';
@@ -1189,6 +1190,7 @@
     else if (pendingFr) buildFinSheet(pendingFr);
     else if (pendingCl) buildClaimSheet(pendingCl);
     else if (pendingTg) buildMyStudentsSheet();
+    else if (pendingPsy) buildPsySheet(pendingPsy);
     else if (pendingTops) buildToppersSheet();
     else if (pendingTgSheet) buildGradeSheet(pendingTgSheet);
     else if (pendingSl) buildSlSheet(pendingSl);
@@ -1238,6 +1240,7 @@
     pendingStList = null;
     pendingCm = null;
     pendingArc = null;
+    pendingPsy = null;
     pendingCu = false;
     pendingOr = null;
     pendingMr = null;
