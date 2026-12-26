@@ -119,9 +119,9 @@
       app.innerHTML = head + '<div class="card empty">تعذّر تحميل السجلات. إن كان القسم جديدًا فشغّل <code dir="ltr">supabase/psych.sql</code> في محرر SQL في Supabase، ثم ' + psyBtn('reload', 'أعد المحاولة') + '</div>';
       return;
     }
-    var tabs = '<div class="actions no-print" role="tablist" style="margin:0 0 14px">' + PSY_ORDER.filter(function (k) { return k === 'stats' || PSY_TABS[k]; }).map(function (k) {
-      return '<button type="button" role="tab" data-ro-ok class="btn' + (st.tab === k ? ' primary' : '') + '" aria-selected="' + (st.tab === k) + '" data-psy="tab" data-tab="' + k + '">' + (k === 'stats' ? 'الإحصائيات' : PSY_TABS[k].label) + '</button>';
-    }).join('') + '</div>';
+    var tabs = '<div class="tabbar no-print"><nav class="tabs" aria-label="أقسام الدعم النفسي">' + PSY_ORDER.filter(function (k) { return k === 'stats' || PSY_TABS[k]; }).map(function (k) {
+      return '<button type="button" data-ro-ok' + (st.tab === k ? ' class="on" aria-current="true"' : '') + ' data-psy="tab" data-tab="' + k + '">' + (k === 'stats' ? 'الإحصائيات' : PSY_TABS[k].label) + '</button>';
+    }).join('') + '</nav></div>';
     var seen = st.view && (S.psy[st.tab] || []).filter(function (x) { return x.id === st.view; })[0];
     app.innerHTML = head + tabs + (st.edit ? psyFormHtml() : seen ? psyViewHtml(seen) : st.tab === 'stats' ? psyStatsHtml() : psyListHtml());
   }
