@@ -534,6 +534,9 @@
   #print-sheet .rs b { display: block; font-family: var(--font-head); color: var(--navy); }
   #print-sheet .rs span { display: block; margin-top: .55em; }
   #print-sheet .rs .stamp { flex: 0 0 6.6em; height: 6.6em; padding: 0; display: grid; place-items: center; border: .75pt dashed var(--gold); border-radius: 50%; color: #999; font-size: .9em; }
+  /* الكشوف الطويلة: حشو بمقدار هامش الصفحة يقابله هامش سالب، فلا يتغير مكان الخانات في الصفحة نفسها. وإن انتقلت إلى صفحة جديدة
+     أسقط المتصفح الهامش السالب وبقي الحشو مسافةً أعلى الصفحة؛ والحشو السفلي يمنع نزولها على تذييل الصفحة */
+  #print-sheet.ls:not(.pay-reg) > .rs { padding: var(--pad-y) 0; margin-top: calc(1.5em - var(--pad-y)); margin-bottom: calc(-1 * var(--pad-y)); }
 
   /* تقرير الزيارة */
   #print-sheet.ps .ps-domains td { height: 2.3em; }
@@ -1684,7 +1687,7 @@
 <script>
 /* سكربت الموقع مقسَّم إلى ملفات في مجلد js تُحمَّل بهذا الترتيب، وكلها في نطاق واحد مشترك (كأنها ملف واحد).
    غيّر APP_BUILD مع كل تعديل في أي ملف منها: به يأخذ المتصفح الملفات كلها بنسخة واحدة جديدة. */
-var APP_BUILD = '26/12 — 4';
+var APP_BUILD = '26/12 — 5';
 (function () {
   var v = '?v=' + encodeURIComponent(APP_BUILD);
   ['core', 'staff', 'students', 'transport', 'admin', 'integrations', 'router', 'affairs', 'exams', 'toppers', 'gradestatus', 'archive', 'assess', 'timetable-base', 'staff-attendance', 'payroll', 'papers', 'staff-sheets', 'timetable', 'attendance', 'messaging', 'reports', 'monthly', 'finreport', 'print', 'start'].forEach(function (n) {
