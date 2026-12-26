@@ -1189,6 +1189,7 @@
     else if (pendingFr) buildFinSheet(pendingFr);
     else if (pendingCl) buildClaimSheet(pendingCl);
     else if (pendingTg) buildMyStudentsSheet();
+    else if (pendingPsy) buildPsySheet(pendingPsy);
     else if (pendingTops) buildToppersSheet();
     else if (pendingTgSheet) buildGradeSheet(pendingTgSheet);
     else if (pendingSl) buildSlSheet(pendingSl);
@@ -1238,6 +1239,7 @@
     pendingStList = null;
     pendingCm = null;
     pendingArc = null;
+    pendingPsy = null;
     pendingCu = false;
     pendingOr = null;
     pendingMr = null;

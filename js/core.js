@@ -533,6 +533,7 @@
     document.body.classList.remove('syncing');
     S.syncedAt = new Date();
     S.attDay = {}; // سجلات الحضور تُجلب من جديد عند فتحها
+    S.psy = null; // وسجلات الدعم النفسي
     render();
     if (!quiet) toast('تمت المزامنة — الطلاب: ' + S.students.length + ' · المشتركون في المواصلات: ' + S.tMembers.length);
     return true;

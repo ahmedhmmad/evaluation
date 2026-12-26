@@ -65,3 +65,9 @@
       parts.map(function (x) { return '<h3>' + x[0] + '</h3><div class="psy-part">' + esc(x[1]) + '</div>'; }).join('') +
       (r.status === 'approved' && r.approved_at ? '<p class="psy-ok">تاريخ الاعتماد: ' + psyDate(r.approved_at) + '</p>' : '');
   }
+
+  // لا تُرسل للاعتماد جلسة أو حصة خالية من أي نص
+  function psyCanSend(row) {
+    var keys = row.class_names ? ['goals', 'tools', 'points', 'recommendations'] : ['goal', 'techniques', 'process', 'recommendations'];
+    return keys.some(function (k) { return String(row[k] || '').trim() !== ''; });
+  }

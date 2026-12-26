@@ -44,7 +44,7 @@
     }).join('');
   }
   function psyDay(iso) { return iso ? dayName(iso) + ' ' + dmy(iso) : ''; }
-  function psyBtn(act, label, cls) { return '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-psy="' + act + '">' + label + '</button>'; }
+  function psyBtn(act, label, cls) { return '<button type="button" class="btn' + (cls ? ' ' + cls : '') + '" data-ro-ok data-psy="' + act + '">' + label + '</button>'; }
 
   /* ----- تعريف كل سجل ----- */
   var PSY_TABS = {
@@ -68,6 +68,44 @@
       blank: function () { return { day: todayISO(), problem: 'psych', note: '' }; }
     }
   };
+  var PSY_GONE_ROW = 'تغيّر السجل أو حُذف. حُدِّثت القائمة.';
+  function psyArea(k, label) { return { k: k, label: label, type: 'area' }; }
+  function psyStatus(r) {
+    return '<span class="psy-st ' + r.status + '">' + PSY.STATUS[r.status] + '</span>' + (r.approver_note ? '<div class="psy-note">ملاحظة المدير: ' + esc(r.approver_note) + '</div>' : '');
+  }
+  var PSY_LABEL = { edit: 'تعديل', view: 'عرض', send: 'إرسال للاعتماد', 'delete': 'حذف', approve: 'اعتماد', 'return': 'إعادة للتحرير', print: 'طباعة' };
+  function psyDocButtons(r) {
+    return psyActions(r, psyRole()).map(function (a) { return psyBtn(a, PSY_LABEL[a], 'sm' + (a === 'delete' ? ' danger' : a === 'send' || a === 'approve' ? ' primary' : '')); }).join('');
+  }
+  PSY_TABS.sessions = {
+    label: 'الجلسات الفردية', kind: 'session', table: 'psych_sessions', student: true, title: 'سجل جلسات الإرشاد الفردي', doc: 'نموذج جلسة إرشاد فردي', noun: 'جلسة إرشاد فردي', add: '+ جلسة فردية', none: 'لا جلسات مسجَّلة.',
+    kindLabel: 'مجال الجلسة', kinds: PSY.DOMAINS,
+    head: ['اليوم / التاريخ', 'المجال', 'الهدف', 'الحالة'], textHead: ['اليوم / التاريخ', 'المجال', 'الهدف', 'التوصيات', 'الحالة'],
+    cells: function (r) { return [esc(psyDay(r.day)), '<span class="tag">' + PSY.DOMAINS[r.domain] + '</span>', psyText(r.goal), psyStatus(r)]; },
+    textRow: function (r) { return [psyDay(r.day), PSY.DOMAINS[r.domain], r.goal, r.recommendations, PSY.STATUS[r.status]]; },
+    fields: [{ k: 'day', label: 'التاريخ', type: 'date', required: true }, { k: 'domain', label: 'مجال الجلسة', options: PSY.DOMAINS },
+      psyArea('goal', 'الهدف من الجلسة'), psyArea('techniques', 'الفنيات المستخدمة'), psyArea('process', 'سير الجلسة'), psyArea('recommendations', 'التوصيات')],
+    blank: function () { return { day: todayISO(), domain: 'psych', goal: '', techniques: '', process: '', recommendations: '' }; },
+    acts: psyDocButtons
+  };
+  PSY_TABS.groups = {
+    label: 'التوجيه الجمعي', kind: 'group', table: 'psych_groups', student: false, title: 'سجل حصص التوجيه الجمعي', doc: 'نموذج حصة توجيه جمعي', noun: 'حصة توجيه جمعي', add: '+ حصة توجيه', none: 'لا حصص مسجَّلة.',
+    kindLabel: 'الحالة', kinds: PSY.STATUS,
+    head: ['اليوم / التاريخ', 'الصف', 'الموضوع', 'الحالة'], textHead: ['اليوم / التاريخ', 'الصف', 'الموضوع', 'التوصيات', 'الحالة'],
+    cells: function (r) { return [esc(psyDay(r.day)), esc(r.class_names.join('، ')), psyText(r.topic), psyStatus(r)]; },
+    textRow: function (r) { return [psyDay(r.day), r.class_names.join('، '), r.topic, r.recommendations, PSY.STATUS[r.status]]; },
+    fields: [{ k: 'day', label: 'التاريخ', type: 'date', required: true }, { k: 'topic', label: 'الموضوع', required: true, full: true },
+      psyArea('goals', 'الأهداف'), psyArea('tools', 'الأدوات المستخدمة'), psyArea('points', 'النقاط التي تم مناقشتها'), psyArea('recommendations', 'التوصيات')],
+    blank: function () { return { day: todayISO(), class_names: [], topic: '', goals: '', tools: '', points: '', recommendations: '' }; },
+    // الصف: صف أو أكثر
+    extra: function (e) {
+      return '<fieldset class="psy-classes"><legend>الصف <span class="req">*</span></legend>' + psyClasses([{ class_names: e.values.class_names }]).map(function (c) {
+        return '<label><input type="checkbox" data-psyc value="' + esc(c) + '"' + (e.values.class_names.indexOf(c) > -1 ? ' checked' : '') + '> ' + esc(c) + '</label>';
+      }).join('') + '</fieldset>';
+    },
+    check: function (v) { return v.class_names.length ? '' : 'اختر صفًا واحدًا على الأقل'; },
+    acts: psyDocButtons
+  };
   // ترتيب التبويبات
   var PSY_ORDER = ['consultations', 'sessions', 'groups', 'followups', 'stats'];
 
@@ -82,9 +120,10 @@
       return;
     }
     var tabs = '<div class="actions no-print" role="tablist" style="margin:0 0 14px">' + PSY_ORDER.filter(function (k) { return k === 'stats' || PSY_TABS[k]; }).map(function (k) {
-      return '<button type="button" role="tab" class="btn' + (st.tab === k ? ' primary' : '') + '" aria-selected="' + (st.tab === k) + '" data-psy="tab" data-tab="' + k + '">' + (k === 'stats' ? 'الإحصائيات' : PSY_TABS[k].label) + '</button>';
+      return '<button type="button" role="tab" data-ro-ok class="btn' + (st.tab === k ? ' primary' : '') + '" aria-selected="' + (st.tab === k) + '" data-psy="tab" data-tab="' + k + '">' + (k === 'stats' ? 'الإحصائيات' : PSY_TABS[k].label) + '</button>';
     }).join('') + '</div>';
-    app.innerHTML = head + tabs + (st.edit ? psyFormHtml() : st.tab === 'stats' ? psyStatsHtml() : psyListHtml());
+    var seen = st.view && (S.psy[st.tab] || []).filter(function (x) { return x.id === st.view; })[0];
+    app.innerHTML = head + tabs + (st.edit ? psyFormHtml() : seen ? psyViewHtml(seen) : st.tab === 'stats' ? psyStatsHtml() : psyListHtml());
   }
 
   function psyRows() { var st = psyState(); return psyFilter(S.psy[st.tab], psyFilters()); }
@@ -100,12 +139,12 @@
     var st = psyState(), d = PSY_TABS[st.tab], f = psyFilters();
     var field = function (label, html) { return '<div><label class="field">' + label + '</label>' + html + '</div>'; };
     return '<div class="card"><div class="psy-filters">' +
-      field('من', '<input type="date" data-psyf="from" value="' + esc(f.from) + '">') +
-      field('إلى', '<input type="date" data-psyf="to" value="' + esc(f.to) + '">') +
-      field(d.kindLabel, '<select data-psyf="kind">' + psyOpts(d.kinds, f.kind, 'الكل') + '</select>') +
-      field('الصف', '<select data-psyf="cls"><option value="">كل الصفوف</option>' + psyClasses(S.psy[st.tab]).map(function (c) { return '<option' + (c === f.cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>') +
-      field(d.student ? 'اسم الطالب' : 'الموضوع', '<input type="search" data-psyf="name" value="' + esc(f.name) + '" placeholder="بحث">') +
-      '</div><div class="actions">' + (psyWrites() ? psyBtn('add', d.add, 'primary') : '') + psyBtn('xlsx', 'Excel') + '</div></div>' +
+      field('من', '<input type="date" data-ro-ok data-psyf="from" value="' + esc(f.from) + '">') +
+      field('إلى', '<input type="date" data-ro-ok data-psyf="to" value="' + esc(f.to) + '">') +
+      field(d.kindLabel, '<select data-ro-ok data-psyf="kind">' + psyOpts(d.kinds, f.kind, 'الكل') + '</select>') +
+      field('الصف', '<select data-ro-ok data-psyf="cls"><option value="">كل الصفوف</option>' + psyClasses(S.psy[st.tab]).map(function (c) { return '<option' + (c === f.cls ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>') +
+      field(d.student ? 'اسم الطالب' : 'الموضوع', '<input type="search" data-ro-ok data-psyf="name" value="' + esc(f.name) + '" placeholder="بحث">') +
+      '</div><div class="actions">' + (psyWrites() ? psyBtn('add', d.add, 'primary') : '') + psyBtn('print-log', 'طباعة السجل') + psyBtn('xlsx', 'Excel') + '</div></div>' +
       '<div class="card" id="psy-list">' + psyTableHtml() + '</div>';
   }
 
@@ -205,6 +244,58 @@
     psyReload();
   }
 
+  /* ----- عرض الجلسة أو الحصة، واعتمادها، وطباعتها ----- */
+  function psyViewHtml(r) {
+    var d = PSY_TABS[psyState().tab];
+    return '<div class="card psy-view" data-id-view="' + esc(r.id) + '"><h2>' + d.doc + '</h2><p>' + psyStatus(r) + '</p>' + psyDocHtml(d.kind, r, dayName(r.day), dmy(r.day)) +
+      '<div class="actions">' + psyActions(r, psyRole()).filter(function (a) { return a !== 'view'; }).map(function (a) { return psyBtn(a, PSY_LABEL[a], a === 'delete' ? 'danger' : a === 'send' || a === 'approve' ? 'primary' : ''); }).join('') +
+      psyBtn('close', 'رجوع') + '</div></div>';
+  }
+
+  async function psyMove(row, to, note, done) {
+    var d = PSY_TABS[psyState().tab];
+    var r = await sb.rpc('set_psych_status', { p_kind: d.kind, p_id: row.id, p_to: to, p_note: note, p_seen: row.updated_at });
+    if (r.error) toast('لم تُنفَّذ: ' + (r.error.message || PSY_GONE_ROW), true);
+    else toast(done);
+    psyReload();
+  }
+
+  var pendingPsy = null;
+  // مطبوعة نموذج جلسة أو حصة
+  function psyDocJob(kind, r) {
+    var title = PSY_TABS[kind === 'session' ? 'sessions' : 'groups'].doc, done = r.status === 'approved';
+    return { title: title, info: [['الوحدة', PSY.UNIT]], body: psyDocHtml(kind, r, dayName(r.day), dmy(r.day)),
+      signs: [['المرشد النفسي', r.sent_by || r.created_by_name], [principalTitle(), done ? r.approved_by : principalName()]] };
+  }
+  // job: { title, info, body, signs } نموذج، أو { title, info, head, rows } سجل
+  function buildPsySheet(job) {
+    var head = reportHead(job.title, job.info);
+    if (job.rows) {
+      printLandscape = true;
+      sheet.style.width = '267mm';
+      var n = job.head.length;
+      sheet.className = 'ls';
+      sheet.innerHTML = '<table class="rz psy-log"><thead><tr><td class="pg-space" colspan="' + n + '"></td></tr><tr><td class="ls-head" colspan="' + n + '">' + head + '</td></tr><tr>' +
+        job.head.map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        job.rows.map(function (row) { return '<tr>' + row.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join('') + '</tr>'; }).join('') +
+        '</tbody><tfoot><tr><td class="pg-space" colspan="' + n + '"></td></tr></tfoot></table>';
+      return;
+    }
+    // هامشا الصفحة صفّان في رأس الجدول وذيله يتكرران، فلا يقع تذييل العنوان على النص حين يطول
+    sheet.className = 'ls psy-doc';
+    sheet.innerHTML = '<table class="psy-wrap"><thead><tr><td class="pg-space"></td></tr></thead><tbody><tr><td>' + head + job.body + '</td></tr></tbody>' +
+      '<tfoot><tr><td class="pg-space"></td></tr></tfoot></table>' + reportSigns(job.signs);
+  }
+  function psyPrint(job) { pendingPsy = job; printNow(); }
+  function psyPrintLog() {
+    var d = PSY_TABS[psyState().tab], rows = psyRows();
+    if (!rows.length) return toast('لا سجلات للطباعة', true);
+    // الأقدم أولًا، كما يُملأ السجل
+    psyPrint({ title: d.title, info: [['الوحدة', PSY.UNIT], ['العدد', rows.length]],
+      head: ['م'].concat(d.student ? ['اسم الطالب', 'الصف'] : [], d.textHead || d.head),
+      rows: rows.slice().reverse().map(function (r, i) { return [i + 1].concat(d.student ? [r.student_name, r.class_name] : [], d.textRow(r)); }) });
+  }
+
   /* ----- الإحصائيات ----- */
   function psyStatsData() {
     var f = psyState().f.stats = psyState().f.stats || { from: '', to: '' };
@@ -226,8 +317,8 @@
   }
   function psyStatsHtml() {
     var d = psyStatsData();
-    return '<div class="card"><div class="psy-filters"><div><label class="field">من</label><input type="date" data-psyf="from" value="' + esc(d.f.from) + '"></div>' +
-      '<div><label class="field">إلى</label><input type="date" data-psyf="to" value="' + esc(d.f.to) + '"></div></div><div class="actions">' + psyBtn('xlsx', 'Excel') + '</div></div><div id="psy-stats">' + psyStatsOut() + '</div>';
+    return '<div class="card"><div class="psy-filters"><div><label class="field">من</label><input type="date" data-ro-ok data-psyf="from" value="' + esc(d.f.from) + '"></div>' +
+      '<div><label class="field">إلى</label><input type="date" data-ro-ok data-psyf="to" value="' + esc(d.f.to) + '"></div></div><div class="actions">' + psyBtn('xlsx', 'Excel') + '</div></div><div id="psy-stats">' + psyStatsOut() + '</div>';
   }
 
   /* ----- Excel ----- */
@@ -247,9 +338,12 @@
     XLSX.writeFile(wb, name + '-' + todayISO() + '.xlsx');
   }
 
+  // السجلات تتغير من حسابات أخرى (إرسال واعتماد)، فتُجلب من جديد عند العودة إلى القسم
+  window.addEventListener('hashchange', function () { if (location.hash !== '#/psych') S.psy = null; });
+
   /* ----- الأحداث ----- */
   var PSY_ACTS = {
-    tab: function (b) { var st = psyState(); st.tab = b.getAttribute('data-tab'); st.edit = null; st.shown = PSY_PAGE; render(); },
+    tab: function (b) { var st = psyState(); st.tab = b.getAttribute('data-tab'); st.edit = null; st.view = null; st.shown = PSY_PAGE; render(); },
     reload: function () { psyReload(); },
     add: function () { psyOpenForm(psyState().tab, null); },
     cancel: function () { psyState().edit = null; render(); },
@@ -260,14 +354,29 @@
     edit: function (b, row) { psyOpenForm(psyState().tab, row); },
     'delete': function (b, row) { psyDelete(row); },
     'to-session': function (b, row) { psyOpenForm('sessions', null, row.student_id); },
-    'to-follow': function (b, row) { psyOpenForm('followups', null, row.student_id); }
+    'to-follow': function (b, row) { psyOpenForm('followups', null, row.student_id); },
+    view: function (b, row) { psyState().view = row.id; render(); window.scrollTo(0, 0); },
+    close: function () { psyState().view = null; render(); },
+    'print-log': function () { psyPrintLog(); },
+    print: function (b, row) { psyPrint(psyDocJob(PSY_TABS[psyState().tab].kind, row)); },
+    send: function (b, row) {
+      if (!psyCanSend(row)) return toast('السجل فارغ: اكتب محتواه قبل إرساله', true);
+      if (confirm('سيُرسل السجل إلى المدير للاعتماد، ولن يمكن تعديله ما لم يُعده إليك. هل تريد المتابعة؟')) psyMove(row, 'review', '', 'أُرسل للاعتماد');
+    },
+    approve: function (b, row) { if (confirm('هل تعتمد هذا السجل؟ اقرأه من زر «عرض» قبل الاعتماد.')) psyMove(row, 'approved', '', 'اعتُمد السجل'); },
+    'return': function (b, row) {
+      var note = prompt('ما المطلوب تعديله؟ تظهر الملاحظة للمرشد.');
+      if (note === null) return;
+      if (!note.trim()) return toast('اكتب ملاحظة تبيّن المطلوب تعديله', true);
+      psyMove(row, 'draft', note.trim(), 'أُعيد للتحرير');
+    }
   };
 
   app.addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-psy]');
     if (!b || !psyRole() || !S.psy) return;
-    var tr = b.closest('tr[data-id]'), st = psyState();
-    var row = tr && (S.psy[st.tab] || []).filter(function (x) { return x.id === tr.getAttribute('data-id'); })[0];
+    var tr = b.closest('tr[data-id], [data-id-view]'), st = psyState(), id = tr && (tr.getAttribute('data-id') || tr.getAttribute('data-id-view'));
+    var row = tr && (S.psy[st.tab] || []).filter(function (x) { return x.id === id; })[0];
     var act = PSY_ACTS[b.getAttribute('data-psy')];
     if (act) act(b, row);
   });
@@ -276,7 +385,8 @@
     var el = ev.target;
     if (!el.closest || location.hash !== '#/psych') return;
     var st = psyState();
-    if (el.hasAttribute('data-psyv')) st.edit.values[el.getAttribute('data-psyv')] = el.value;
+    if (el.hasAttribute('data-psyc')) st.edit.values.class_names = Array.prototype.filter.call(document.querySelectorAll('[data-psyc]'), function (c) { return c.checked; }).map(function (c) { return c.value; });
+    else if (el.hasAttribute('data-psyv')) st.edit.values[el.getAttribute('data-psyv')] = el.value;
     else if (el.id === 'psy-who') { st.edit.query = el.value; document.getElementById('psy-picks').innerHTML = psyPicksHtml(); }
     else if (el.hasAttribute('data-psyf')) {
       // لا تُعاد الشاشة كلها فيبقى المؤشر في خانته
