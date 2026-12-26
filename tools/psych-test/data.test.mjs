@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, plain } from './load.mjs';
+import { load, plain, src } from './load.mjs';
 
 const c = () => load(['js/psych-data.js']);
 const none = { from: '', to: '', kind: '', cls: '', name: '' };
@@ -50,4 +50,13 @@ test('المطبوعة تُظهر النص كما هو وتاريخ الاعتم
   assert.ok(!html.includes('تاريخ الاعتماد'));
   assert.ok(psyDocHtml('session', { ...row, status: 'approved' }, 'الأربعاء', '09/12/2026').includes('تاريخ الاعتماد'));
   assert.ok(psyDocHtml('group', { status: 'draft', class_names: ['السابع', 'الثامن'], topic: 'التنمر' }, 'الأحد', '06/12/2026').includes('السابع، الثامن'));
+});
+
+test('جداول القسم في النسختين الاحتياطيتين، وتُستعاد بدالتها', () => {
+  const admin = src('js/admin.js'), auto = src('supabase/auto_backup.sql');
+  for (const t of ['psych_consultations', 'psych_followups', 'psych_sessions', 'psych_groups']) {
+    assert.match(admin, new RegExp(`name: '${t}'[^}]*rpc: 'psych_restore'`), t);
+    assert.ok(auto.includes(`'${t}'`), t);
+  }
+  assert.match(admin, /if \(t\.rpc\)|t\.rpc \?/);
 });
