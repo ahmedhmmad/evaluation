@@ -621,6 +621,26 @@
     el.classList.toggle('one-page', fits);
   }
 
+  // المتصفح لا يكرر رأس الجدول في الصفحات التالية إن زاد ارتفاعه على ربع الصفحة، فتضيع عناوين الأعمدة والهامش العلوي.
+  // فإن كان الكشف على أكثر من صفحة ورأسه بهذا الارتفاع، تُنقل ترويسة التقرير (ls-head) إلى جدول قبله تظهر مرة واحدة،
+  // ويبقى في الرأس المتكرر الهامش (pg-space) وعناوين الأعمدة
+  function splitTallHeads(el) {
+    if (!el.classList.contains('ls') || el.classList.contains('one-page')) return;
+    var p = REPORT.page, max = (printLandscape ? p.width : p.height) * 0.24 * 96 / 25.4;
+    Array.prototype.forEach.call(el.querySelectorAll('td.ls-head'), function (td) {
+      var row = td.parentNode, head = row.parentNode, table = head.parentNode, space = head.querySelector('td.pg-space');
+      if (head.tagName !== 'THEAD' || !space || head.offsetHeight <= max) return;
+      var top = table.cloneNode(false), topHead = el.ownerDocument.createElement('thead');
+      topHead.appendChild(space.parentNode.cloneNode(true));
+      topHead.appendChild(row);
+      top.appendChild(topHead);
+      top.style.marginBottom = '0';
+      table.classList.remove('newpage');
+      table.style.marginTop = '-' + p.marginY + 'mm'; // هامش الرأس المتكرر لا يترك فراغًا تحت الترويسة في الصفحة الأولى
+      table.parentNode.insertBefore(top, table);
+    });
+  }
+
   // كشف الدرجات: أسطر فارغة بلا ترقيم تُضاف حتى آخر الصفحة الأخيرة، فتقع التوقيعات أسفلها
   // كشف الدرجات في صفحة واحدة دائمًا: الصفوف 8 مم، وإن كثر الطلاب تقصر الصفوف (حتى 5.5 مم)؛
   // ثم تُضاف أسطر فارغة بلا ترقيم حتى تقع التوقيعات في آخر الصفحة. يُقاس بهامش أمان لأن الطباعة قد تختلف قليلًا عن الشاشة
@@ -1686,6 +1706,7 @@
     else if (printed.getAttribute('data-pages')) fitPages(printed);
     else if (printed.classList.contains('att-regs')) fitRegisterPages(printed); // بخطوط الإطار نفسها
     else if (printed.classList.contains('tt-pages')) fitTtPages(printed);
+    splitTallHeads(printed);
     if (arcTakeCapture(doc, frame)) return; // وضع الأرشفة: تُحفظ الورقة في الأرشيف بدل الطباعة
     frame.contentWindow.focus();
     frame.contentWindow.print();
@@ -1707,7 +1728,7 @@
 
   // Ctrl+P من المتصفح مباشرة
   window.addEventListener('beforeprint', function () {
-    if (buildCurrentSheet()) document.body.classList.add('print-sheet');
+    if (buildCurrentSheet()) { splitTallHeads(sheet); document.body.classList.add('print-sheet'); }
   });
 
   window.addEventListener('afterprint', function () {

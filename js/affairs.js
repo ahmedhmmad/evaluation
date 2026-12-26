@@ -602,7 +602,7 @@
     var ages = Object.keys(st.byAge).map(Number).sort(function (a, b) { return a - b; });
     var clsNames = Object.keys(st.byCls).sort(function (a, b) { return classRank(a) - classRank(b) || a.localeCompare(b, 'ar'); });
     var cond = info.map(function (p) { return p[0] + ': ' + p[1]; }).join(' · ');
-    return '<div class="af-cover" style="min-height:262mm;break-after:page;page-break-after:always;padding-top:12mm">' +
+    return '<div class="af-cover" style="min-height:262mm;break-after:page;page-break-after:always;padding:12mm 0;-webkit-box-decoration-break:clone;box-decoration-break:clone">' +
       letterhead() +
       '<div class="rt" style="margin-top:14mm"><h1>بيان بأعداد الأطفال</h1><div class="rt-info"><span><b>تاريخ الإصدار:</b> ' + dmy(todayISO()) + '</span></div></div>' +
       '<div class="rbox" style="margin:10mm 0;text-align:center;padding:8mm 6mm">' +
