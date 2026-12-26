@@ -172,7 +172,7 @@
     if (row) Object.keys(values).forEach(function (k) { values[k] = Array.isArray(row[k]) ? row[k].slice() : row[k]; });
     if (studentId) values.student_id = studentId;
     st.tab = tab;
-    st.edit = { tab: tab, id: row ? row.id : null, updated_at: row ? row.updated_at : null, who: row && d.student ? row.student_name + ' — ' + row.class_name : '', values: values, query: '' };
+    st.edit = { orig: JSON.stringify(values), tab: tab, id: row ? row.id : null, updated_at: row ? row.updated_at : null, who: row && d.student ? row.student_name + ' — ' + row.class_name : '', values: values, query: '' };
     render();
     window.scrollTo(0, 0);
   }
@@ -227,6 +227,7 @@
     var r = await (e.id ? t.update(v).eq('id', e.id).eq('updated_at', e.updated_at) : t.insert(v)).select('id');
     e.busy = false;
     if (r.error || !(r.data || []).length) {
+      e.stale = !r.error;
       e.error = r.error ? 'لم يُحفظ: ' + r.error.message : 'تغيّر هذا السجل أو أُرسل للاعتماد أو حُذف بعد أن فتحته. انسخ ما كتبت ثم اضغط «إلغاء».';
       return render();
     }
@@ -269,6 +270,9 @@
   }
   // job: { title, info, body, signs } نموذج، أو { title, info, head, rows } سجل
   function buildPsySheet(job) {
+    // سري: بلا توقيع إلكتروني (يحفظ نص الورقة خارج السجلات ويعرضه برمز التحقق دون دخول) وبلا أرشفة
+    sheet.setAttribute('data-nosign', '1');
+    sheet.setAttribute('data-private', '1');
     var head = reportHead(job.title, job.info);
     if (job.rows) {
       printLandscape = true;
@@ -342,11 +346,19 @@
   window.addEventListener('hashchange', function () { if (location.hash !== '#/psych') S.psy = null; });
 
   /* ----- الأحداث ----- */
+  // يغلق النموذج المفتوح؛ false إن كان فيه ما كُتب ولم يوافق صاحبه على تركه
+  function psyLeaveForm() {
+    var st = psyState(), e = st.edit;
+    if (e && JSON.stringify(e.values) !== e.orig && !confirm('ما كتبته في النموذج لم يُحفظ. هل تريد تركه؟')) return false;
+    st.edit = null;
+    if (e && e.stale) S.psy = null; // النسخة المحمّلة قديمة: تُجلب من جديد
+    return true;
+  }
   var PSY_ACTS = {
-    tab: function (b) { var st = psyState(); st.tab = b.getAttribute('data-tab'); st.edit = null; st.view = null; st.shown = PSY_PAGE; render(); },
+    tab: function (b) { if (!psyLeaveForm()) return; var st = psyState(); st.tab = b.getAttribute('data-tab'); st.view = null; st.shown = PSY_PAGE; render(); },
     reload: function () { psyReload(); },
     add: function () { psyOpenForm(psyState().tab, null); },
-    cancel: function () { psyState().edit = null; render(); },
+    cancel: function () { if (psyLeaveForm()) render(); },
     more: function () { psyState().shown += PSY_PAGE; render(); },
     xlsx: function () { psyXlsx(); },
     pick: function (b) { var e = psyState().edit; e.values.student_id = b.getAttribute('data-student'); e.query = ''; render(); },

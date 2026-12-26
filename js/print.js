@@ -1172,6 +1172,7 @@
     var v = currentVisit(), o = currentTeacher() || currentResult();
     printLandscape = false;
     sheet.removeAttribute('data-nosign');
+    sheet.removeAttribute('data-private');
     sheet.removeAttribute('data-gall');
     sheet.style.paddingBottom = '';
     sheet.style.width = '';

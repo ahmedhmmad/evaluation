@@ -38,7 +38,7 @@ test('النموذج يعيد رسم ما كُتب كما هو', () => {
 });
 
 test('مطبوعة الجلسة فيها متنها وتوقيعا المرشد والمدير', () => {
-  const sheet = { style: {} };
+  const sheet = makeSheet();
   const { ctx } = screen({
     sheet, printNow() {}, dayName: () => 'الأحد', dmy: (d) => d,
     reportHead: (title) => '<h1>' + title + '</h1>', principalTitle: () => 'مدير الأكاديمية', principalName: () => 'أ. مدير',
@@ -81,7 +81,7 @@ test('مغادرة القسم تُسقط السجلات المحمّلة فتُ�
 });
 
 test('هوامش الصفحة تتكرر، والسجل الأفقي بعرض الورقة', () => {
-  const sheet = { style: {} };
+  const sheet = makeSheet();
   const { ctx } = screen({ sheet, printLandscape: false, reportHead: () => '<h1>x</h1>', reportSigns: () => '<div class="rs"></div>' });
   ctx.buildPsySheet({ title: 't', body: '<p>متن</p>', signs: [] });
   assert.ok(sheet.className.split(' ').includes('ls'));
@@ -89,4 +89,74 @@ test('هوامش الصفحة تتكرر، والسجل الأفقي بعرض ا
   ctx.buildPsySheet({ title: 't', head: ['م', 'الاسم'], rows: [[1, 'أ']] });
   assert.equal(sheet.style.width, '267mm');
   assert.equal(ctx.printLandscape, true);
+});
+
+function makeSheet() {
+  const attrs = {};
+  return { style: {}, attrs, setAttribute(k, v) { attrs[k] = v; }, hasAttribute: (k) => k in attrs, removeAttribute(k) { delete attrs[k]; } };
+}
+
+test('ورقة الدعم النفسي لا تُوقَّع إلكترونيًا: التوقيع يحفظ نصها خارج السجلات ويعرضه بلا دخول', () => {
+  for (const job of [{ title: 't', body: '<p>متن</p>', signs: [] }, { title: 't', head: ['م'], rows: [[1]] }]) {
+    const sheet = makeSheet();
+    const { ctx } = screen({ sheet, printLandscape: false, reportHead: () => '', reportSigns: () => '' });
+    ctx.buildPsySheet(job);
+    assert.ok(sheet.hasAttribute('data-nosign'));
+    assert.ok(sheet.hasAttribute('data-private'));
+  }
+});
+
+test('وضع الأرشفة يرفض ورقة الدعم النفسي', () => {
+  const said = [];
+  const ctx = load(['js/archive.js'], {
+    document: { getElementById: () => null, addEventListener() {} }, window: { addEventListener() {} },
+    app: { addEventListener() {} }, toast: (m) => said.push(m), printLandscape: true,
+  });
+  ctx.ARC.capture = true;
+  let removed = false;
+  const doc = { getElementById: () => ({ hasAttribute: (k) => k === 'data-private' }) };
+  assert.equal(ctx.arcTakeCapture(doc, { remove() { removed = true; } }), true); // لا تُطبع ولا تُحفظ
+  assert.equal(ctx.ARC.modal || null, null);
+  assert.equal(ctx.ARC.capture, false);
+  assert.ok(removed);
+  assert.match(said[0], /لا تُؤرشف/);
+});
+
+// شاشة بنموذج تعديل مفتوح، وقاعدة لا يتأثر فيها صف (السجل تغيّر من حساب آخر)
+function editing(extra = {}) {
+  const asked = [];
+  const chain = { update: () => chain, insert: () => chain, eq: () => chain, select: () => Promise.resolve({ data: [] }) };
+  const s = screen({ render() {}, toast() {}, todayISO: () => '2026-12-26', sb: { from: () => chain }, window: { addEventListener() {}, scrollTo() {} }, confirm: (m) => { asked.push(m); return extra.answer; } });
+  s.S.baseProfile = { role: 'counselor' };
+  s.ui.psy = { uid: 'u1', tab: 'followups', f: {}, edit: null, shown: 200 };
+  s.S.psy = { uid: 'u1', followups: [], students: [] };
+  s.ctx.psyOpenForm('followups', { id: 'r1', updated_at: 'v1', student_name: 'طالب', class_name: 'السابع', day: '2026-12-01', problem: 'social', note: 'قديم', student_id: 's1' });
+  return { ...s, asked, extra };
+}
+
+test('بعد رفض حفظ قديم يجلب «إلغاء» السجلات من جديد', async () => {
+  const s = editing({ answer: true });
+  await s.ctx.psySave();
+  assert.ok(s.ui.psy.edit.error, 'الحفظ مرفوض والنموذج باقٍ');
+  s.ctx.PSY_ACTS.cancel();
+  assert.equal(s.ui.psy.edit, null);
+  assert.equal(s.S.psy, null, 'وإلا فتح التعديل النسخة القديمة فرُفض ثانية');
+});
+
+test('ترك نموذج فيه كتابة يسأل أولًا، ومن رفض بقي النص', () => {
+  for (const act of ['tab', 'cancel']) {
+    const s = editing({ answer: false });
+    s.ui.psy.edit.values.note = 'كتابة طويلة';
+    s.ctx.PSY_ACTS[act]({ getAttribute: () => 'sessions' });
+    assert.equal(s.asked.length, 1, act);
+    assert.equal(s.ui.psy.edit.values.note, 'كتابة طويلة', act);
+    assert.equal(s.ui.psy.tab, 'followups', act);
+    s.extra.answer = true;
+    s.ctx.PSY_ACTS[act]({ getAttribute: () => 'sessions' });
+    assert.equal(s.ui.psy.edit, null, act);
+  }
+  const clean = editing({ answer: false });
+  clean.ctx.PSY_ACTS.cancel();
+  assert.equal(clean.asked.length, 0, 'لا سؤال إن لم يتغيّر شيء');
+  assert.equal(clean.ui.psy.edit, null);
 });
