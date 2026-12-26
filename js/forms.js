@@ -108,7 +108,8 @@
     var at = 3 + k.cols.length; // خانة الحالة
     return '<p class="hint">عدد السجلات: ' + rows.length + (rows.length < all ? ' من ' + all : '') + '</p><div class="table-wrap"><table class="grid"><thead><tr>' +
       frmHead(st.tab).concat('سجّله', '').map(function (h) { return '<th>' + h + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.slice(0, st.shown).map(function (r) {
-        var cells = frmCells(r).map(esc);
+        // النص الطويل يُختصر في الشاشة، وكامله في الطباعة وExcel
+        var cells = frmCells(r).map(function (c) { var t = esc(c); return String(c).length > 90 ? '<div class="fm-clip">' + t + '</div>' : t; });
         cells[0] = '<b>' + cells[0] + '</b>';
         cells[at] += frmEffect(r);
         var acts = frmBtn('print', 'طباعة', 'sm') + (frmCanApply(r) ? frmBtn('apply', 'تنفيذ', 'sm primary') : '') + (edit ? frmBtn('edit', 'تعديل', 'sm') + frmBtn('delete', 'حذف', 'sm danger') : '');

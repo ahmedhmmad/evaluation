@@ -822,6 +822,8 @@
     { name: 'visits', label: 'الزيارات الإشرافية', key: 'id' },
     { name: 'statements', label: 'عبارات التقارير المضافة', key: 'id', insertOnly: true },
     { name: 'students', label: 'الطلاب', key: 'id' },
+    // النماذج (supabase/forms.sql): تُستعاد بدالتها، فيعود النموذج كما صدر وأثره كما كان
+    { name: 'form_records', label: 'النماذج', key: 'id', rpc: 'forms_restore' },
     { name: 'transport_groups', label: 'مجموعات المواصلات', key: 'id' },
     { name: 'transport_members', label: 'اشتراكات المواصلات', key: 'student_id' },
     { name: 'transport_payments', label: 'دفعات المواصلات', key: 'student_id,month', drop: ['id'] },
@@ -917,7 +919,7 @@
      تكتبه القاعدة نفسها عند كل إضافة أو تعديل أو حذف (supabase/audit_log.sql)، وتعرضه هذه الشاشة بالعربية.
      التعديل يحمل الحقول التي تغيّرت فقط، بقيمها قبل وبعد. العمليات الجماعية (استيراد جدول مثلًا) تُجمع في سطر واحد */
   var AUDIT_TBL = {
-    students: 'الطلاب', teachers: 'المعلمون والعاملون', profiles: 'المستخدمون', settings: 'الإعدادات',
+    students: 'الطلاب', form_records: 'النماذج', teachers: 'المعلمون والعاملون', profiles: 'المستخدمون', settings: 'الإعدادات',
     transport_groups: 'الباصات', transport_members: 'اشتراكات المواصلات', transport_payments: 'إيصالات المواصلات',
     transport_topups: 'الإيصالات المكمِّلة', transport_refunds: 'المستردات', transport_voided: 'أرشيف الإيصالات المحذوفة',
     transport_staff_members: 'مواصلات الموظفين', transport_staff_payments: 'إيصالات مواصلات الموظفين', transport_staff_refunds: 'مستردات الموظفين',

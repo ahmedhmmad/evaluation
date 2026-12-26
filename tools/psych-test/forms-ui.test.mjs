@@ -138,3 +138,14 @@ test('القائمة والمسار والمزامنة: النماذج مربو�
   assert.doesNotMatch(core.match(/var PERM_SKIP = \[[^\]]*\]/)[0], /'forms'/);
   assert.match(core, /S\.frm = null/);
 });
+
+test('النص الطويل يُختصر في الجدول ولا يُختصر في السجل المطبوع', () => {
+  const long = 'سبب طويل '.repeat(40).trim();
+  const { ctx, app } = screen({ rows: [ROW({ data: { from_day: '2026-09-13', to_day: '2026-09-19', reasons: long } })] });
+  ctx.renderForms();
+  ctx.FRM_ACTS.tab({ getAttribute: () => 'suspend_week' });
+  ctx.renderForms();
+  assert.ok(app.innerHTML.includes(`<div class="fm-clip">${long}</div>`));
+  assert.ok(app.innerHTML.includes('<td><b>طالب تجريبي</b></td>'));
+  assert.ok(ctx.frmLog().rows[0].includes(long));
+});

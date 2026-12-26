@@ -77,3 +77,11 @@ test('لا يرد اسم جهة أخرى في أي ملف متتبَّع', () =>
   const bad = /\u0641\u0631\u0633\u0627\u0646|f[ou]rsan/i;
   assert.deepEqual(files.filter((f) => fs.existsSync(new URL(f, root)) && bad.test(fs.readFileSync(new URL(f, root), 'utf8'))), []);
 });
+
+test('النماذج في النسخة الاحتياطية وسجل التدقيق', () => {
+  const read = (p) => fs.readFileSync(new URL('../../' + p, import.meta.url), 'utf8');
+  const admin = read('js/admin.js');
+  assert.match(admin, /name: 'form_records', label: 'النماذج', key: 'id', rpc: 'forms_restore'/);
+  assert.match(admin, /form_records: 'النماذج'/);
+  assert.match(read('supabase/auto_backup.sql'), /'form_records'/);
+});
