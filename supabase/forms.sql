@@ -103,7 +103,7 @@ create trigger form_records_void after update of status on public.students
   for each row when (old.status is distinct from new.status) execute function public.form_records_void();
 
 -- أثر القرار على سجل الطالب، مرة واحدة. ترجع: leave | expelled | done (نُفّذ من قبل) | void (أُلغي) | none (لا أثر)
-create or replace function public.form_apply(p_id uuid) returns text
+create or replace function public.form_apply(p_id uuid, p_seen timestamptz) returns text
 language plpgsql security definer set search_path = public as $$
 declare r public.form_records; st text; a date; b date; lid uuid; why text;
 begin
@@ -114,6 +114,8 @@ begin
   if r.effect_at is not null then return 'done'; end if;
   if r.voided_at is not null then return 'void'; end if;
   if r.student_id is null then raise exception 'الطالب حُذف من السجلات'; end if;
+  -- يُنفَّذ القرار كما عُرض على من أكّده، لا كما صار بعده
+  if r.updated_at is distinct from p_seen then raise exception 'تغيّر السجل بعد أن عُرض عليك. راجعه ثم نفّذ.'; end if;
   select status into st from public.students where id = r.student_id for update;
   a := nullif(r.data ->> 'from_day', '')::date;
   why := btrim(coalesce(r.data ->> 'reasons', ''));
@@ -135,15 +137,16 @@ begin
   perform public.expel_student(r.student_id, a, why);
   return 'expelled';
 end $$;
-revoke all on function public.form_apply(uuid) from public, anon;
-grant execute on function public.form_apply(uuid) to authenticated;
+revoke all on function public.form_apply(uuid, timestamptz) from public, anon;
+grant execute on function public.form_apply(uuid, timestamptz) to authenticated;
 
 -- استعادة من ملف النسخة: تُضاف السجلات الناقصة كما كانت، ولا يُمس سجل قائم
 create or replace function public.forms_restore(p_table text, p_rows jsonb) returns int
 language plpgsql security definer set search_path = public as $$
 declare n int;
 begin
-  if public.my_role() <> 'superadmin' then raise exception 'غير مصرح'; end if;
+  -- دور الحساب من profiles لا my_role(): من مُنح الشاشة يعمل فيها ولا يستعيد نسخًا
+  if coalesce((select role from public.profiles where id = auth.uid()), '') <> 'superadmin' then raise exception 'غير مصرح'; end if;
   if p_table <> 'form_records' then raise exception 'جدول غير مسموح'; end if;
   perform set_config('forms.restore', 'on', true);
   -- طالب حُذف بعد النسخة: يعود السجل باسمه وصفه دون ربط

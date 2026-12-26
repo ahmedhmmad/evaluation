@@ -253,14 +253,23 @@
     var q = r.kind === 'suspend_week' ? 'تسجيل «فصل مؤقت» للطالب «' + r.student_name + '» من ' + dmy(d.from_day) + ' إلى ' + dmy(d.to_day) + '؟'
       : 'فصل الطالب «' + r.student_name + '» فصلًا نهائيًا اعتبارًا من ' + dmy(d.from_day) + '؟\n\n' + SPX_WARN;
     if (!confirm(q)) return frmReload();
-    var res = await sb.rpc('form_apply', { p_id: r.id });
+    var res = await sb.rpc('form_apply', { p_id: r.id, p_seen: r.updated_at });
     if (res.error) toast('النموذج محفوظ، ولم يُنفَّذ أثره: ' + res.error.message, true);
     else {
-      if (res.data === 'expelled') spExpelLocal(r.student_id);
-      if (res.data === 'leave') S.stLeaves = null; // تُجلب الإجازات من جديد
+      if (res.data === 'leave') {
+        S.stLeaves = null; // تُجلب الإجازات من جديد
+        S.attDay = {}; // الأيام المسجَّلة داخل الفصل صارت «مأذون» في القاعدة
+        if (ui.af) ui.af.rows = null;
+      }
       toast(res.data === 'leave' ? 'سُجّل الفصل المؤقت' : res.data === 'expelled' ? 'فُصل الطالب فصلًا نهائيًا' : 'لم يتغيّر سجل الطالب');
     }
     frmReload();
+    if (res.data !== 'expelled') return;
+    // القاعدة كتبت تاريخ الفصل وسببه في details، وأي حفظ لاحق يعيد كتابتها كلها: تُجلب قبل ذلك
+    var st = await sb.from('students').select('details').eq('id', r.student_id).maybeSingle();
+    spExpelLocal(r.student_id, st.data && st.data.details);
+    if (!st.data) doSync();
+    else if (location.hash === '#/forms') render();
   }
 
   async function frmDelete(row) {

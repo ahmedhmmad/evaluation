@@ -79,7 +79,7 @@
       statuses: ['قيد الإبلاغ', 'تم الإبلاغ وتسليم النسخة', 'لم يحضر ولي الأمر'], statusLabel: 'حالة إبلاغ ولي الأمر',
       fields: [{ k: 'from_day', label: 'اعتبارًا من تاريخ', type: 'date', required: true },
         { k: 'reasons', label: 'أسباب القرار (المخالفات السلوكية المتكررة)', type: 'area', full: true, max: 1500, required: true }]
-        .concat(FRM_PROCS.map(function (x) { return { k: x[0], label: x[2], options: { 'نعم': 'نعم', 'لا': 'لا' } }; })),
+        .concat(FRM_PROCS.map(function (x) { return { k: x[0], label: x[2], options: { '': '— اختر —', 'نعم': 'نعم', 'لا': 'لا' } }; })),
       cols: [['تاريخ بدء الفصل', 'from_day', true], ['أسباب القرار / المخالفات', 'reasons']].concat(FRM_PROCS.map(function (x) { return [x[2], x[0]]; })),
       body: function (r, d) {
         return frmRow(['التاريخ: ' + frmFill(frmDate(r.issued_on), 20), 'نوع القرار: قرار إداري']) +

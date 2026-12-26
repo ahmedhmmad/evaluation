@@ -9,7 +9,8 @@ const issue = async (db, kind, student = ST.final, data = {}, who = 'registrar')
   const status = { no_transfer: 'بانتظار التوقيع', return_pledge: 'تحت الملاحظة', suspend_week: 'قيد الانتظار', dismissal: 'قيد الإبلاغ', responsibility: 'بانتظار التوقيع' }[kind];
   return (await db.as(who, ...add(kind, student, status, data)))[0];
 };
-const apply = async (db, id, who = 'registrar', area = '') => (await db.as(who, 'select public.form_apply($1) as r', [id], area))[0].r;
+const seen = async (db, id) => (await db.query('select updated_at::text as v from public.form_records where id = $1', [id])).rows[0]?.v ?? null;
+const apply = async (db, id, who = 'registrar', area = '', at) => (await db.as(who, 'select public.form_apply($1, $2) as r', [id, at ?? await seen(db, id)], area))[0].r;
 const one = async (db, sql, p = []) => (await db.query(sql, p)).rows[0];
 const SUSPEND = { from_day: '2026-09-13', to_day: '2026-09-19', reasons: 'سبب' };
 const EXPEL = { from_day: '2026-09-13', reasons: 'سبب' };
@@ -145,4 +146,20 @@ test('الملف لا يعرّف من جديد دالة قائمة ولا يحذ
   assert.doesNotMatch(sql, /\bdrop\s+(table|function|column|policy(?![^;]*form_records))/i);
   assert.doesNotMatch(sql, /\balter\s+table\s+(?!public\.form_records)/i);
   assert.doesNotMatch(sql, /\b(truncate|delete\s+from)\b/i);
+});
+
+test('لا يُنفَّذ قرار تغيّر بعد أن عُرض على من يؤكده', async () => {
+  const db = await makeFormsDb();
+  const r = await issue(db, 'dismissal', ST.final, EXPEL);
+  const shown = await seen(db, r.id);
+  await db.as('admin', 'update public.form_records set data = $1 where id = $2', [{ ...EXPEL, from_day: '2020-01-01' }, r.id]);
+  await assert.rejects(apply(db, r.id, 'registrar', '', shown), /تغيّر السجل/);
+  assert.equal((await one(db, 'select status from public.students where id = $1', [ST.final])).status, 'final');
+  assert.equal((await one(db, 'select effect_at from public.form_records where id = $1', [r.id])).effect_at, null);
+});
+
+test('من مُنح الشاشة لا يستعيد نسخة: الاستعادة لمدير النظام نفسه', async () => {
+  const db = await makeFormsDb();
+  await assert.rejects(db.as('granted', `select public.forms_restore('form_records', '[]'::jsonb)`, [], 'forms'), /غير مصرح/);
+  await db.as('admin', `select public.forms_restore('form_records', '[]'::jsonb)`, [], 'forms');
 });

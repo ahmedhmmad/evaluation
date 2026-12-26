@@ -85,3 +85,8 @@ test('النماذج في النسخة الاحتياطية وسجل التدق�
   assert.match(admin, /form_records: 'النماذج'/);
   assert.match(read('supabase/auto_backup.sql'), /'form_records'/);
 });
+
+test('دليل التشغيل يذكر مكان إعادة الطالب المفصول الصحيح', () => {
+  const doc = fs.readFileSync(new URL('../../docs/FORMS.md', import.meta.url), 'utf8');
+  assert.ok(doc.includes('«شئون الطلاب ← الفصل»') && !doc.includes('أعده من شاشة الطلاب'));
+});
