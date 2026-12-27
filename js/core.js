@@ -276,7 +276,7 @@
   // المشرف التربوي: يستعرض بيانات العاملين والطلاب حسب الشعب، ولا يعدّل فيهما شيئًا
   function isSup() { return role() === 'supervisor'; }
   // المرشد النفسي: لا يرى من الموقع غير قسم الدعم النفسي (js/psych.js)
-  function isCounselor() { return psyRole() === 'counselor'; }
+  function isCounselor() { return psyOnly(); }
   function supViewPage() { return isSup() && (location.hash === '#/staff' || /^#\/classes/.test(location.hash)); }
   // شاشة الحضور والغياب: يراها ويصدّر كشوفها من يرى الطلاب والمشرف (supabase/attendance_supervisor.sql)؛ ويسجّل الحضور المدير العام والمسجِّل فقط
   function canAttView() { return canStudents() || role() === 'supervisor'; }
@@ -459,6 +459,8 @@
       var reg = await Promise.all([sb.from('settings').select('*').eq('id', 1).maybeSingle(), loadStudents(), loadTransport()]);
       S.settings = reg[0].data || null;
     }
+    // صاحب الدور الإضافي (معلم مثلًا) يحتاج شعب المدرسة في حصص التوجيه
+    if (!S.settings && psyRole() === 'counselor') S.settings = (await sb.from('settings').select('*').eq('id', 1).maybeSingle()).data || null;
     await arcPrefetch(); // تصنيفات الأرشيف: تظهر الشاشة في القائمة لمن له تصنيف يراه
     S.ready = true;
     S.syncedAt = new Date();
@@ -842,7 +844,11 @@
     if (isMemorizer()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/examgrades', 'examgrades', 'رصد الاختبارات'], ['#/exams', 'exams', 'الاختبارات']] });
     else if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
     else if (isAdmin() || isManager()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/grades', 'grades', 'الدرجات'], ['#/toppers', 'toppers', 'الأوائل'], ['#/gradestatus', 'gradestatus', 'متابعة الرصد'], ['#/quranstatus', 'quranstatus', 'معلمو القرآن']); });
-    if (psyRole() === 'director' || psyRole() === 'admin') groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/psych', 'psych', 'الدعم النفسي']); });
+    if (psyRole() && !isCounselor()) {
+      var pg = groups.filter(function (g) { return g.title === 'الطلاب'; })[0];
+      if (!pg) groups.push(pg = { title: 'الدعم النفسي', items: [] }); // المعلم ومن لا قسم طلاب في قائمته
+      pg.items.push(['#/psych', 'psych', 'الدعم النفسي']);
+    }
     if (formsRole()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/forms', 'forms', 'النماذج']); });
     if (isAdmin()) groups.forEach(function (g) { if (g.title === 'الإدارة') g.items.push(['#/gradecfg', 'gradecfg', 'إعداد الدرجات']); });
     if (arcNavOk()) groups.push({ title: 'الوثائق', items: [['#/archive', 'archive', 'الأرشيف']] });
