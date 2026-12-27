@@ -11,16 +11,7 @@
     if (!p) return '';
     if (p.role === 'superadmin') return 'admin';
     if (p.role === 'counselor') return 'counselor';
-    if (p.role === 'manager') return !p.read_only && p.role_title !== 'general_supervisor' ? 'director' : '';
-    // دور إضافي على حساب آخر (profiles.psych_counselor)
-    return p.psych_counselor && p.role !== 'pending' ? 'counselor' : '';
-  }
-  // دوره الأصلي «مرشد نفسي»: لا يرى من الموقع غير هذا القسم
-  function psyOnly() { var p = S.baseProfile || S.profile; return !!p && p.role === 'counselor'; }
-  // مربع الدور الإضافي في سطر الحساب (الإعدادات ← المستخدمون)
-  function psyExtraHtml(u, self) {
-    if (S.psychMissing || self || !('psych_counselor' in u) || ['superadmin', 'manager', 'counselor', 'pending'].indexOf(u.role) > -1) return '';
-    return '<label class="check"><input type="checkbox" data-psyx="' + esc(u.id) + '"' + (u.psych_counselor ? ' checked' : '') + '>+ الدعم النفسي</label>';
+    return p.role === 'manager' && !p.read_only && p.role_title !== 'general_supervisor' ? 'director' : '';
   }
   function psyWrites() { var r = psyRole(); return r === 'counselor' || r === 'admin'; }
 

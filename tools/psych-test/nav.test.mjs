@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { load, plain } from './load.mjs';
+import { load, plain, src } from './load.mjs';
 
 const KEYS = ['students', 'classes', 'affairs', 'attendance', 'staffatt', 'grades', 'exams', 'teachers', 'visits', 'results', 'staff', 'forms', 'psych', 'timetable', 'rooms', 'admin', 'audit'];
 
@@ -25,4 +25,13 @@ test('تبويبات الدعم النفسي بشكل تبويبات الأقس�
   assert.equal(buttons.length, 5);
   assert.equal(buttons.filter((b) => b.includes('class="on"')).length, 1);
   for (const b of buttons) assert.ok(b.includes('data-ro-ok') && b.includes('data-psy="tab"'), b);
+});
+
+test('المرشد الممنوح شاشة لا يُحصر في قسمه وهو داخلها', () => {
+  const def = src('js/core.js').match(/function isCounselor\(\) \{[^\n]*\}/)[0];
+  // داخل الشاشة الممنوحة (وعند حساب قائمتها) يصير S.profile كمدير النظام، والحساب الأصلي مرشد
+  const ask = (now) => new Function('S', 'role', 'psyRole', def + '; return isCounselor();')(
+    { profile: { role: now }, baseProfile: { role: 'counselor' } }, () => now, () => 'counselor');
+  assert.equal(ask('counselor'), true);
+  assert.equal(ask('superadmin'), false);
 });
