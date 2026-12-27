@@ -160,3 +160,30 @@ test('ترك نموذج فيه كتابة يسأل أولًا، ومن رفض ب
   assert.equal(clean.asked.length, 0, 'لا سؤال إن لم يتغيّر شيء');
   assert.equal(clean.ui.psy.edit, null);
 });
+
+test('الدور الإضافي: معلم عليه العلامة مرشد في القسم ويبقى معلمًا في غيره', () => {
+  const { ctx, S } = screen();
+  const role = (p) => { S.baseProfile = p; return ctx.psyRole(); };
+  assert.equal(role({ role: 'teacher', psych_counselor: true }), 'counselor');
+  assert.equal(role({ role: 'supervisor', psych_counselor: true }), 'counselor');
+  assert.equal(role({ role: 'manager', psych_counselor: true }), 'director');
+  assert.equal(role({ role: 'pending', psych_counselor: true }), '');
+  // «مرشد فقط» (لا يرى غير قسمه) يبقى للحساب الذي دوره مرشد
+  S.baseProfile = { role: 'teacher', psych_counselor: true };
+  assert.equal(ctx.psyOnly(), false);
+  S.baseProfile = { role: 'counselor' };
+  assert.equal(ctx.psyOnly(), true);
+});
+
+test('مربع الدور الإضافي: لمن يصح له فقط، وبعد تحديث القاعدة', () => {
+  const { ctx, S } = screen({ esc: (x) => String(x) });
+  S.psychMissing = false;
+  const html = (u, self = false) => ctx.psyExtraHtml({ id: 'u2', psych_counselor: false, ...u }, self);
+  for (const r of ['teacher', 'supervisor', 'registrar', 'viewer', 'attclerk']) assert.match(html({ role: r }), /data-psyx="u2"/, r);
+  for (const r of ['superadmin', 'manager', 'counselor', 'pending']) assert.equal(html({ role: r }), '', r);
+  assert.equal(html({ role: 'teacher' }, true), '');
+  assert.match(html({ role: 'teacher', psych_counselor: true }), /checked/);
+  assert.equal(ctx.psyExtraHtml({ id: 'u2', role: 'teacher' }, false), ''); // العمود غير موجود بعد
+  S.psychMissing = true;
+  assert.equal(html({ role: 'teacher' }), '');
+});
