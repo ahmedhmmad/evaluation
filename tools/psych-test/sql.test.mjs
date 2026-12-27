@@ -144,3 +144,49 @@ test('مرشد مُنح شاشة يعمل فيها كمدير النظام، و�
   assert.deepEqual((await db.as('counselor', q, [], { 'x-act-area': 'attendance' }))[0], { m: 'superadmin', p: 'counselor' });
   assert.equal((await db.as('counselor', q))[0].m, 'counselor');
 });
+
+test('دور إضافي: معلم عليه العلامة يعمل في القسم كالمرشد، وغيره لا', async () => {
+  const db = await makeDb();
+  const roleOf = async (who) => (await db.as(who, 'select public.psych_role() as r'))[0].r;
+  const flag = (who, on = true) => db.query('update public.profiles set psych_counselor = $1 where id = $2', [on, ID[who]]);
+  assert.equal(await roleOf('teacher'), '');
+  await flag('teacher');
+  assert.equal(await roleOf('teacher'), 'counselor');
+  assert.equal((await db.as('teacher', 'select * from public.psych_students()')).length, 1);
+  await db.as('teacher', `insert into public.psych_followups (student_id, day, problem, note) values ($1, '2026-12-01', 'social', '')`, [STUDENT]);
+  await flag('supervisor');
+  assert.equal(await roleOf('supervisor'), 'counselor');
+  // المدير يبقى معتمِدًا لا مُدخِلًا، وكذلك لا دور للمشرف العام والجهة المشرفة
+  for (const who of ['director', 'gensup', 'observer']) await flag(who);
+  assert.deepEqual([await roleOf('director'), await roleOf('gensup'), await roleOf('observer')], ['director', '', '']);
+  await db.query(`update public.profiles set role = 'pending' where id = $1`, [ID.teacher]);
+  assert.equal(await roleOf('teacher'), '');
+  await db.query(`update public.profiles set role = 'teacher' where id = $1`, [ID.teacher]);
+  // إعادة تشغيل الملف تبقي العلامة، وإزالتها تسحب الدور
+  await db.exec(read('supabase/psych.sql'));
+  assert.equal(await roleOf('teacher'), 'counselor');
+  await flag('teacher', false);
+  assert.equal(await roleOf('teacher'), '');
+  await assert.rejects(db.as('teacher', `insert into public.psych_followups (student_id, day, problem, note) values ($1, '2026-12-02', 'social', '')`, [STUDENT]), /row-level security/);
+});
+
+test('اطلاع على الحضور: يقرأ الطلاب والحضور ولا يكتب، ولا يرتفع بترويسة', async () => {
+  const db = await makeDb();
+  await db.exec(`create table public.attendance (student_id uuid, day date, status text);
+    alter table public.students enable row level security; alter table public.attendance enable row level security;
+    grant select, insert, update, delete on public.students, public.attendance to authenticated;
+    insert into public.attendance values ('${STUDENT}', '2026-12-01', 'absent');`);
+  await db.exec(read('supabase/attendance_view.sql'));
+  await db.exec(read('supabase/attendance_view.sql')); // إعادة التشغيل آمنة
+  const seen = async (h) => [(await db.as('teacher', 'select * from public.students', [], h)).length, (await db.as('teacher', 'select * from public.attendance', [], h)).length];
+  assert.deepEqual(await seen(null), [0, 0]);
+  await db.query('update public.profiles set att_view = true where id = $1', [ID.teacher]);
+  assert.deepEqual(await seen(null), [1, 1]);
+  const h = { 'x-act-area': 'attview' };
+  assert.equal((await db.as('teacher', 'select public.my_role() as r', [], h))[0].r, 'teacher');
+  await assert.rejects(db.as('teacher', `insert into public.attendance values ('${STUDENT}', '2026-12-02', 'present')`), /row-level security/);
+  assert.equal((await db.as('teacher', `update public.attendance set status = 'present' returning 1`)).length, 0);
+  assert.equal((await db.as('teacher', 'delete from public.students returning 1')).length, 0);
+  await db.query(`update public.profiles set role = 'pending' where id = $1`, [ID.teacher]);
+  assert.deepEqual(await seen(null), [0, 0]);
+});

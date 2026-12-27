@@ -97,6 +97,19 @@
       pu.perms = pl;
       toast('تم الحفظ');
       render();
+    } else if (el.hasAttribute('data-attgrant') && isAdmin()) {
+      var aid = el.getAttribute('data-attgrant'), av = el.checked;
+      var ar = await sb.from('profiles').update({ att_view: av }).eq('id', aid).select('id');
+      if (ar.error || !(ar.data || []).length) { el.checked = !av; return ar.error ? fail(ar.error) : toast('لم يُحفظ. حدّث الصفحة وأعد المحاولة', true); }
+      S.users.forEach(function (x) { if (x.id === aid) x.att_view = av; });
+      toast('تم الحفظ');
+      render();
+    } else if (el.hasAttribute('data-psyx') && isAdmin()) {
+      var pid = el.getAttribute('data-psyx'), on = el.checked;
+      var pr = await sb.from('profiles').update({ psych_counselor: on }).eq('id', pid).select('id');
+      if (pr.error || !(pr.data || []).length) { el.checked = !on; return pr.error ? fail(pr.error) : toast('لم يُحفظ. حدّث الصفحة وأعد المحاولة', true); }
+      S.users.forEach(function (x) { if (x.id === pid) x.psych_counselor = on; });
+      toast(on ? 'أُضيف دور الدعم النفسي. يظهر له بعد تحديث صفحته' : 'أُزيل دور الدعم النفسي');
     } else if (el.hasAttribute('data-role') && isAdmin()) {
       var u = null, uidAttr = el.getAttribute('data-role');
       S.users.forEach(function (x) { if (x.id === uidAttr) u = x; });
