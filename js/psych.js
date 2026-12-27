@@ -15,10 +15,20 @@
     // دور إضافي على حساب آخر (profiles.psych_counselor)
     return p.psych_counselor && p.role !== 'pending' ? 'counselor' : '';
   }
-  // مربع الدور الإضافي في سطر الحساب (الإعدادات ← المستخدمون)
-  function psyExtraHtml(u, self) {
-    if (S.psychMissing || self || !('psych_counselor' in u) || ['superadmin', 'manager', 'counselor', 'pending'].indexOf(u.role) > -1) return '';
-    return '<label class="check"><input type="checkbox" data-psyx="' + esc(u.id) + '"' + (u.psych_counselor ? ' checked' : '') + '>+ الدعم النفسي</label>';
+  // المرشد النفسي من حساب على دور آخر (معلم مثلًا): خانة واحدة تختاره (الإعدادات ← المستخدمون)
+  function psyHolders() { return S.users.filter(function (u) { return u.psych_counselor; }); }
+  function psyAssignHtml() {
+    if (S.psychMissing || !S.users.some(function (u) { return 'psych_counselor' in u; })) return '';
+    var name = function (u) { return u.full_name || displayName(u.email); };
+    var held = psyHolders();
+    var list = S.users.filter(function (u) { return u.psych_counselor || ['superadmin', 'manager', 'counselor', 'pending'].indexOf(u.role) < 0; })
+      .sort(function (a, b) { return String(name(a)).localeCompare(String(name(b)), 'ar'); });
+    return '<div style="margin:0 0 14px"><label class="field" for="psy-assign">المرشد النفسي</label>' +
+      '<select id="psy-assign" data-psyassign style="max-width:420px"><option value="">لا أحد</option>' + list.map(function (u) {
+        return '<option value="' + esc(u.id) + '"' + (held[0] === u ? ' selected' : '') + '>' + esc(name(u)) + '</option>';
+      }).join('') + '</select>' +
+      '<p class="hint" style="margin:6px 0 0">يبقى حسابه على دوره، وتضاف إليه صلاحيات قسم الدعم النفسي بسجلاته السرية.</p>' +
+      (held.length > 1 ? '<p class="psy-err">الصلاحية الآن لأكثر من حساب: ' + held.map(function (u) { return esc(name(u)); }).join('، ') + '. اختيارك يبقيها لواحد.</p>' : '') + '</div>';
   }
   function psyWrites() { var r = psyRole(); return r === 'counselor' || r === 'admin'; }
 

@@ -170,15 +170,20 @@ test('الدور الإضافي: معلم عليه العلامة مرشد في 
   assert.equal(role({ role: 'pending', psych_counselor: true }), '');
 });
 
-test('مربع الدور الإضافي: لمن يصح له فقط، وبعد تحديث القاعدة', () => {
-  const { ctx, S } = screen({ esc: (x) => String(x) });
+test('المرشد النفسي: خانة واحدة تختار حسابًا، لا خيار أمام كل موظف', () => {
+  const { ctx, S } = screen({ esc: (x) => String(x), displayName: (e) => e });
+  const u = (id, role, psych_counselor = false) => ({ id, role, full_name: 'اسم-' + id, psych_counselor });
   S.psychMissing = false;
-  const html = (u, self = false) => ctx.psyExtraHtml({ id: 'u2', psych_counselor: false, ...u }, self);
-  for (const r of ['teacher', 'supervisor', 'registrar', 'viewer', 'attclerk']) assert.match(html({ role: r }), /data-psyx="u2"/, r);
-  for (const r of ['superadmin', 'manager', 'counselor', 'pending']) assert.equal(html({ role: r }), '', r);
-  assert.equal(html({ role: 'teacher' }, true), '');
-  assert.match(html({ role: 'teacher', psych_counselor: true }), /checked/);
-  assert.equal(ctx.psyExtraHtml({ id: 'u2', role: 'teacher' }, false), ''); // العمود غير موجود بعد
+  S.users = [u('t1', 'teacher'), u('t2', 'teacher', true), u('s', 'supervisor'), u('m', 'manager'), u('a', 'superadmin'), u('c', 'counselor'), u('p', 'pending')];
+  let html = ctx.psyAssignHtml();
+  assert.equal(html.match(/<select/g).length, 1);
+  assert.ok(!html.includes('checkbox'));
+  assert.deepEqual([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]), ['', 's', 't1', 't2']); // مرتبة بالاسم
+  assert.match(html, /<option value="t2" selected>/);
+  S.users[0].psych_counselor = true; // بقي من قبل لأكثر من حساب
+  assert.match(ctx.psyAssignHtml(), /أكثر من حساب.*اسم-t1.*اسم-t2/);
+  S.users = [{ id: 't1', role: 'teacher', full_name: 'x' }]; // العمود غير موجود بعد
+  assert.equal(ctx.psyAssignHtml(), '');
   S.psychMissing = true;
-  assert.equal(html({ role: 'teacher' }), '');
+  assert.equal(ctx.psyAssignHtml(), '');
 });

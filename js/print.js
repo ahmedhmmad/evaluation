@@ -104,12 +104,19 @@
       S.users.forEach(function (x) { if (x.id === aid) x.att_view = av; });
       toast('تم الحفظ');
       render();
-    } else if (el.hasAttribute('data-psyx') && isAdmin()) {
-      var pid = el.getAttribute('data-psyx'), on = el.checked;
-      var pr = await sb.from('profiles').update({ psych_counselor: on }).eq('id', pid).select('id');
-      if (pr.error || !(pr.data || []).length) { el.checked = !on; return pr.error ? fail(pr.error) : toast('لم يُحفظ. حدّث الصفحة وأعد المحاولة', true); }
-      S.users.forEach(function (x) { if (x.id === pid) x.psych_counselor = on; });
-      toast(on ? 'أُضيف دور الدعم النفسي. يظهر له بعد تحديث صفحته' : 'أُزيل دور الدعم النفسي');
+    } else if (el.hasAttribute('data-psyassign') && isAdmin()) {
+      var pick = el.value, chosen = S.users.filter(function (x) { return x.id === pick; })[0];
+      if (chosen && !confirm('منح «' + (chosen.full_name || displayName(chosen.email)) + '» صلاحيات الدعم النفسي؟ يطّلع على سجلاته السرية ويعدّلها.')) return render();
+      // تُسحب من غيره أولًا، فلا تبقى لاثنين إن تعذّرت خطوة
+      var changes = psyHolders().filter(function (x) { return x !== chosen; }).map(function (x) { return [x, false]; });
+      if (chosen && !chosen.psych_counselor) changes.push([chosen, true]);
+      for (var ci = 0; ci < changes.length; ci++) {
+        var pr = await sb.from('profiles').update({ psych_counselor: changes[ci][1] }).eq('id', changes[ci][0].id).select('id');
+        if (pr.error || !(pr.data || []).length) { render(); return pr.error ? fail(pr.error) : toast('لم يُحفظ. حدّث الصفحة وأعد المحاولة', true); }
+        changes[ci][0].psych_counselor = changes[ci][1];
+      }
+      toast(chosen ? 'عُيّن المرشد النفسي. يظهر له القسم بعد تحديث صفحته' : 'لا مرشد نفسي من هذه الحسابات الآن');
+      render();
     } else if (el.hasAttribute('data-role') && isAdmin()) {
       var u = null, uidAttr = el.getAttribute('data-role');
       S.users.forEach(function (x) { if (x.id === uidAttr) u = x; });
