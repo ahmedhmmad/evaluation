@@ -379,7 +379,7 @@
     S.teachers = []; S.users = []; S.settings = null; S.results = null;
     S.visits = []; S.statements = []; S.visitsMissing = false; S.defaultPw = ''; S.accountsMissing = false;
     S.students = []; S.studentsMissing = false; S.regMissing = false;
-    S.psy = null; S.psychMissing = true;
+    S.psy = null; S.psychMissing = true; S.frm = null;
     S.tGroups = []; S.tMembers = []; S.tPay = {}; S.tTop = {}; S.transportMissing = false;
     S.ttSessions = []; S.ttConfig = null; S.ttMissing = false; S.dash = null; S.pLinks = null; S.subs = null; S.sa = null; S.botKey = null;
 
@@ -479,6 +479,7 @@
 
   async function doSync(quiet) {
     if (!S.ready) return false;
+    if (ui.frm && ui.frm.edit && !quiet) { toast('نموذج في قسم «النماذج» مفتوح: احفظه أو اضغط «إلغاء»، ثم زامن', true); return false; }
     if (ui.psy && ui.psy.edit && !quiet) { toast('نموذج الدعم النفسي مفتوح: احفظه أو اضغط «إلغاء»، ثم زامن', true); return false; }
     if (!canStudents()) { await flush(); await loadAll(); return true; }
     // نموذج بقي مفتوحًا في صفحة غير المعروضة: لا يُرى ولا يُحفظ منه شيء، فيُغلق
@@ -534,6 +535,7 @@
     S.syncedAt = new Date();
     S.attDay = {}; // سجلات الحضور تُجلب من جديد عند فتحها
     S.psy = null; // وسجلات الدعم النفسي
+    S.frm = null; // وسجل النماذج
     render();
     if (!quiet) toast('تمت المزامنة — الطلاب: ' + S.students.length + ' · المشتركون في المواصلات: ' + S.tMembers.length);
     return true;
@@ -754,6 +756,8 @@
 
   var ICONS = {
     // الدعم النفسي: قلب
+    // النماذج: ورقة بأسطر
+    forms: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7M9 16h7',
     psych: 'M12 20s-7-4.4-7-9.5A3.8 3.8 0 0 1 12 8a3.8 3.8 0 0 1 7 2.5C19 15.6 12 20 12 20z',
     // التوقيع الإلكتروني: خط توقيع وقلم
     signatures: 'M3 17c3-4 5-4 6 0s3 2 5-2M3 21h18M15 4l5 5-8 8H7v-5z',
@@ -839,6 +843,7 @@
     else if (isTeacherRole()) groups.push({ title: 'صفوفي', items: [['#/mystudents', 'mystudents', 'طلابي'], ['#/grades', 'grades', 'رصد الدرجات']].concat(txHas() ? [['#/examgrades', 'examgrades', 'رصد الاختبارات']] : []) });
     else if (isAdmin() || isManager()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/grades', 'grades', 'الدرجات'], ['#/toppers', 'toppers', 'الأوائل'], ['#/gradestatus', 'gradestatus', 'متابعة الرصد'], ['#/quranstatus', 'quranstatus', 'معلمو القرآن']); });
     if (psyRole() === 'director' || psyRole() === 'admin') groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/psych', 'psych', 'الدعم النفسي']); });
+    if (formsRole()) groups.forEach(function (g) { if (g.title === 'الطلاب') g.items.push(['#/forms', 'forms', 'النماذج']); });
     if (isAdmin()) groups.forEach(function (g) { if (g.title === 'الإدارة') g.items.push(['#/gradecfg', 'gradecfg', 'إعداد الدرجات']); });
     if (arcNavOk()) groups.push({ title: 'الوثائق', items: [['#/archive', 'archive', 'الأرشيف']] });
     if (!isTeacherRole() && (isStaff() || isRegistrar() || S.myStaff)) groups.push({ title: 'التوقيعات', items: [['#/signatures', 'signatures', 'التوقيع الإلكتروني']] });
@@ -893,6 +898,7 @@
     var h = location.hash;
     if (h === '#/mine' && S.myStaff) return 'mine';
     if (h === '#/psych' && psyRole()) return 'psych';
+    if (h === '#/forms' && formsRole()) return 'forms';
     if (h === '#/papers' && canPapers()) return 'papers';
     if (h === '#/thome' && isTeacherRole()) return 'thome';
     if (h === '#/mystudents' && isTeacherRole()) return 'mystudents';

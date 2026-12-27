@@ -157,7 +157,7 @@ begin
       ('timetable_sessions', 'id'), ('timetable_config', 'id'), ('timetable_proposals', 'id'),
       ('grade_items', 'id'), ('student_leaves', 'id'), ('discipline_records', 'id'), ('student_exits', 'id'),
       ('payment_claims', 'no'), ('orders', 'no'), ('custody_items', 'id'), ('committees', 'id'), ('committee_members', 'id'),
-      ('student_lists', 'id'), ('visits', 'id'), ('statements', 'id')
+      ('student_lists', 'id'), ('visits', 'id'), ('statements', 'id'), ('form_records', 'id')
     ) as v(name, keys)
   loop
     if to_regclass('public.' || t.name) is null then continue; end if;

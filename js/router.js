@@ -49,6 +49,7 @@
     if (h === '#/finreport' && canView()) return renderFinReport();
     if (h === '#/claims' && canView()) return renderClaims();
     if (/^#\/affairs/.test(h) && canAttView()) return renderAffairs();
+    if (h === '#/forms' && formsRole()) return renderForms();
     if (isRegistrar()) {
       if (/^#\/classes/.test(h)) return renderClasses();
       if (h === '#/attendance') return renderAttendance();

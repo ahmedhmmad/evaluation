@@ -6,9 +6,11 @@
   // [المفتاح، الاسم، أيقونة القائمة، الشاشات بترتيب التبويبات]
   var HUBS = [
     ['hub-students', 'الطلاب', 'students', ['students', 'classes', 'affairs', 'discipline', 'exits', 'mystudents']],
+    ['hub-forms', 'النماذج', 'forms', ['forms']],
+    ['hub-people', 'المعلمون والإشراف', 'teachers', ['teachers', 'visits', 'results', 'staff', 'papers']],
+    ['hub-psych', 'الدعم النفسي', 'psych', ['psych']],
     ['hub-attend', 'الحضور والدوام', 'attendance', ['attendance', 'staffatt']],
     ['assess', 'الاختبارات والدرجات', 'assess', ['grades', 'examgrades', 'exams', 'toppers', 'gradestatus', 'quranstatus', 'gradecfg']],
-    ['hub-people', 'المعلمون والإشراف', 'teachers', ['teachers', 'visits', 'results', 'staff', 'papers']],
     ['hub-org', 'التنظيم المدرسي', 'timetable', ['timetable', 'rooms', 'committees']],
     ['hub-transport', 'المواصلات', 'transport', ['transport']],
     ['hub-finance', 'المالية', 'payrun', ['payrun', 'payroll', 'orders', 'claims', 'finreport', 'custody']],
