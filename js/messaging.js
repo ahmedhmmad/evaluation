@@ -893,6 +893,21 @@
     }
   }
 
+  // سبب فشل إرسال الغياب: عند رمز غير 2xx يعطي العميل عبارة عامة، والسبب نفسه في جسم الاستجابة (r.error.context)
+  async function absenceSendError(err) {
+    var res = err && err.context, why = '';
+    if (res && typeof res.json === 'function') {
+      try { var body = await res.json(); why = String((body && (body.error || body.message)) || ''); } catch (e) { /* ليس JSON */ }
+    }
+    var num = /^WhatsApp number is (.+)$/.exec(why);
+    if (num) return 'رقم الواتساب غير متصل في SendWhats (الحالة: ' + num[1] + ')؛ أعد ربطه ثم أرسل';
+    if (why === 'forbidden') return 'حسابك لا يملك صلاحية الإرسال؛ الإرسال لمدير النظام أو المسجِّل';
+    if (why === 'Invalid API key') return 'مفتاح SendWhats غير صحيح (SENDWHATS_API_KEY)';
+    if (/are not set for this function/.test(why)) return 'إعدادات SendWhats ناقصة في Supabase (SENDWHATS_API_URL و SENDWHATS_API_KEY)';
+    if (why) return why;
+    return (res && res.status ? 'رمز ' + res.status + ': ' : '') + ((err && err.message) || 'خطأ غير معروف');
+  }
+
   app.addEventListener('click', function (e) {
     if (location.hash !== '#/attendance' || !(canAttView() || attViewOnly())) return;
     var el, a = attState();
@@ -933,9 +948,9 @@
       var one = e.target.closest('[data-attnotify1]'), sx = findStudent(one.getAttribute('data-attnotify1'));
       if (!sx || !confirm('إرسال رسالة غياب واتساب إلى ولي أمر الطالب «' + sx.full_name + '»؟\nلا تُرسل له مرة ثانية اليوم.')) return;
       one.disabled = true;
-      sb.functions.invoke('send-absence-whatsapp', { body: { student_id: sx.id, school: schoolName() } }).then(function (r) {
+      sb.functions.invoke('send-absence-whatsapp', { body: { student_id: sx.id, school: schoolName() } }).then(async function (r) {
         one.disabled = false;
-        if (r.error) return toast('تعذّر الإرسال: ' + r.error.message, true);
+        if (r.error) return toast('تعذّر الإرسال: ' + await absenceSendError(r.error), true);
         var d = r.data || {};
         toast(d.queued ? 'أُضيفت رسالة ' + (d.names || sx.full_name) + ' إلى قائمة الإرسال' : d.alreadySent ? 'سبق إرسال رسالة لهذا الطالب اليوم' : 'لا رقم صحيح لولي الأمر', !d.queued);
       });
@@ -951,9 +966,9 @@
         '\n\nالإخوة الغائبون (نفس جوال ولي الأمر) تصل عنهم رسالة واحدة بأسمائهم.' +
         '\n\nتأكد أن الحضور صُحّح نهائيًا: الرسالة لا تُسترجع بعد إرسالها. من أُرسل له اليوم لن تصله مرة أخرى.')) return;
       notifyBtn.disabled = true;
-      sb.functions.invoke('send-absence-whatsapp', { body: { school: schoolName() } }).then(function (r) {
+      sb.functions.invoke('send-absence-whatsapp', { body: { school: schoolName() } }).then(async function (r) {
         notifyBtn.disabled = false;
-        if (r.error) return toast('تعذّر إرسال الغياب: ' + r.error.message, true);
+        if (r.error) return toast('تعذّر إرسال الغياب: ' + await absenceSendError(r.error), true);
         var d = r.data, skipped = d.noPhone.length + d.rejected;
         toast('أُضيفت ' + d.queued + ' رسالة إلى قائمة الإرسال' + (d.students > d.queued ? ' (عن ' + d.students + ' طالبًا)' : '') + (d.alreadySent ? '، و' + d.alreadySent + ' سبق إرسالها' : '') + (skipped ? '، و' + skipped + ' بلا رقم صحيح' : ''), skipped > 0);
       });
