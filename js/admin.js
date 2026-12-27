@@ -194,7 +194,7 @@
         return '<option value="' + k + '"' + (roleKey(u) === k ? ' selected' : '') + '>' + ROLES[k] + '</option>';
       }).join('');
       return '<tr><td>' + esc(u.full_name || '—') + '</td><td dir="ltr" style="text-align:right">' + esc(displayName(u.email)) + '</td>' +
-        '<td><select data-role="' + u.id + '" aria-label="صلاحية ' + esc(u.email) + '"' + (self ? ' disabled title="لا يمكنك تغيير صلاحيتك"' : isTeacher ? ' disabled title="يُدار من تبويب بيانات المعلمين"' : '') + '>' + opts + '</select>' + psyExtraHtml(u, self) + '</td>' +
+        '<td><select data-role="' + u.id + '" aria-label="صلاحية ' + esc(u.email) + '"' + (self ? ' disabled title="لا يمكنك تغيير صلاحيتك"' : isTeacher ? ' disabled title="يُدار من تبويب بيانات المعلمين"' : '') + '>' + opts + '</select></td>' +
         '<td>' + (self || isTeacher ? '' : '<button type="button" class="btn" data-resetpw="' + u.id + '">كلمة مرور جديدة</button> ') +
         (self ? '' : '<button type="button" class="btn" data-renamelogin="' + u.id + '">تغيير اسم المستخدم</button>') + '</td></tr>';
     }).join('');
@@ -932,7 +932,7 @@
   };
   var AUDIT_ACT = { insert: 'إضافة', update: 'تعديل', 'delete': 'حذف' };
   var AUDIT_FIELD = {
-    psych_counselor: 'الدعم النفسي (دور إضافي)', full_name: 'الاسم', name: 'الاسم', class_name: 'الشعبة', status: 'الحالة', national_id: 'رقم الهوية', phone: 'الجوال', whatsapp: 'الواتساب',
+    full_name: 'الاسم', name: 'الاسم', class_name: 'الشعبة', status: 'الحالة', national_id: 'رقم الهوية', phone: 'الجوال', whatsapp: 'الواتساب',
     details: 'بيانات التسجيل', wants_transport: 'يحتاج مواصلات', filled_by: 'مدخل البيانات', amount: 'المبلغ', paid_on: 'تاريخ السداد',
     method: 'وسيلة الدفع', method_note: 'رقم الدفع / ملاحظة', receipt_no: 'رقم الإيصال', due: 'المطلوب', issued_by: 'المسجِّل', month: 'الشهر',
     group_id: 'الباص', pickup: 'نقطة الركوب', grace_until: 'مهلة حتى', suspended_month: 'موقوف عن الركوب في', left_from: 'إيقاف الاشتراك من',

@@ -15,12 +15,6 @@ alter table public.profiles drop constraint if exists profiles_role_check;
 alter table public.profiles add constraint profiles_role_check
   check (role in ('pending', 'viewer', 'teacher', 'registrar', 'supervisor', 'manager', 'superadmin', 'attclerk', 'counselor'));   -- keep in step with attendance_clerk.sql
 
--- دور إضافي: حساب يبقى على دوره (معلم مثلًا) ويعمل في القسم كالمرشد. لا يضعه إلا مدير النظام (قاعدة profiles_update)
-alter table public.profiles add column if not exists psych_counselor boolean not null default false;
-
--- دور إضافي: حساب يبقى على دوره (معلم مثلًا) ويعمل في القسم كالمرشد. لا يضعه إلا مدير النظام (قاعدة profiles_update)
-alter table public.profiles add column if not exists psych_counselor boolean not null default false;
-
 create table if not exists public.psych_consultations (
   id uuid primary key default gen_random_uuid(),
   student_id uuid references public.students (id) on delete set null,
@@ -104,7 +98,6 @@ language sql stable security definer set search_path = public as $$
       when p.role = 'counselor' then 'counselor'
       when p.role = 'manager' and coalesce(to_jsonb(p) ->> 'read_only', 'false') <> 'true'
         and coalesce(to_jsonb(p) ->> 'role_title', '') <> 'general_supervisor' then 'director'
-      when p.psych_counselor and p.role not in ('manager', 'pending') then 'counselor'
       else '' end
     from public.profiles p where p.id = auth.uid()), '')
 $$;

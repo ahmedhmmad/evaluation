@@ -137,27 +137,10 @@ test('كل ملف يعيد تعريف قيد الأدوار يذكر المرش�
   for (const f of files) assert.match(read('supabase/' + f).match(/add constraint profiles_role_check[^;]*;/)[0], /'counselor'/, f);
 });
 
-test('دور إضافي: معلم عليه العلامة يعمل في القسم كالمرشد، وغيره لا', async () => {
+test('مرشد مُنح شاشة يعمل فيها كمدير النظام، ولا يتغير دوره في القسم', async () => {
   const db = await makeDb();
-  const roleOf = async (who) => (await db.as(who, 'select public.psych_role() as r'))[0].r;
-  const flag = (who, on = true) => db.query('update public.profiles set psych_counselor = $1 where id = $2', [on, ID[who]]);
-  assert.equal(await roleOf('teacher'), '');
-  await flag('teacher');
-  assert.equal(await roleOf('teacher'), 'counselor');
-  assert.equal((await db.as('teacher', 'select * from public.psych_students()')).length, 1);
-  await db.as('teacher', `insert into public.psych_followups (student_id, day, problem, note) values ($1, '2026-12-01', 'social', '')`, [STUDENT]);
-  await flag('supervisor');
-  assert.equal(await roleOf('supervisor'), 'counselor');
-  // المدير يبقى معتمِدًا لا مُدخِلًا، وكذلك لا دور للمشرف العام والجهة المشرفة
-  for (const who of ['director', 'gensup', 'observer']) await flag(who);
-  assert.deepEqual([await roleOf('director'), await roleOf('gensup'), await roleOf('observer')], ['director', '', '']);
-  await db.query(`update public.profiles set role = 'pending' where id = $1`, [ID.teacher]);
-  assert.equal(await roleOf('teacher'), '');
-  await db.query(`update public.profiles set role = 'teacher' where id = $1`, [ID.teacher]);
-  // إعادة تشغيل الملف تبقي العلامة، وإزالتها تسحب الدور
-  await db.exec(read('supabase/psych.sql'));
-  assert.equal(await roleOf('teacher'), 'counselor');
-  await flag('teacher', false);
-  assert.equal(await roleOf('teacher'), '');
-  await assert.rejects(db.as('teacher', `insert into public.psych_followups (student_id, day, problem, note) values ($1, '2026-12-02', 'social', '')`, [STUDENT]), /row-level security/);
+  await db.query(`update public.profiles set perms = '{attendance}' where id = $1`, [ID.counselor]);
+  const q = 'select public.my_role() as m, public.psych_role() as p';
+  assert.deepEqual((await db.as('counselor', q, [], { 'x-act-area': 'attendance' }))[0], { m: 'superadmin', p: 'counselor' });
+  assert.equal((await db.as('counselor', q))[0].m, 'counselor');
 });
