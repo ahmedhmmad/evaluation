@@ -194,7 +194,7 @@
         return '<option value="' + k + '"' + (roleKey(u) === k ? ' selected' : '') + '>' + ROLES[k] + '</option>';
       }).join('');
       return '<tr><td>' + esc(u.full_name || '—') + '</td><td dir="ltr" style="text-align:right">' + esc(displayName(u.email)) + '</td>' +
-        '<td><select data-role="' + u.id + '" aria-label="صلاحية ' + esc(u.email) + '"' + (self ? ' disabled title="لا يمكنك تغيير صلاحيتك"' : isTeacher ? ' disabled title="يُدار من تبويب بيانات المعلمين"' : '') + '>' + opts + '</select></td>' +
+        '<td><select data-role="' + u.id + '" aria-label="صلاحية ' + esc(u.email) + '"' + (self ? ' disabled title="لا يمكنك تغيير صلاحيتك"' : isTeacher ? ' disabled title="يُدار من تبويب بيانات المعلمين"' : '') + '>' + opts + '</select>' + psyExtraHtml(u, self) + '</td>' +
         '<td>' + (self || isTeacher ? '' : '<button type="button" class="btn" data-resetpw="' + u.id + '">كلمة مرور جديدة</button> ') +
         (self ? '' : '<button type="button" class="btn" data-renamelogin="' + u.id + '">تغيير اسم المستخدم</button>') + '</td></tr>';
     }).join('');
@@ -258,6 +258,13 @@
     return S.users.filter(function (u) { return u.role !== 'superadmin' && u.role !== 'pending'; })
       .sort(function (a, b) { return String(a.full_name || a.email).localeCompare(String(b.full_name || b.email), 'ar'); });
   }
+  // الحضور للاطلاع فقط: لمن لا يراه بدوره
+  function attGrantHtml(u) {
+    if (['superadmin', 'manager', 'registrar', 'supervisor', 'pending'].indexOf(u.role) > -1) return '';
+    if (!('att_view' in u)) return '<p class="hint" style="margin-top:14px">لمنح الحضور للاطلاع فقط شغّل <code dir="ltr">supabase/attendance_view.sql</code> في محرر SQL ثم حدّث الصفحة.</p>';
+    return '<h3 style="margin:14px 0 6px">اطلاع فقط</h3><div class="checks"><label class="check"><input type="checkbox" data-attgrant="' + u.id + '"' + (u.att_view ? ' checked' : '') +
+      '>الحضور والغياب: اطلاع وتقارير فقط</label></div>';
+  }
   function permsCardHtml() {
     if (!permsColumn()) return '<div class="card empty">صلاحيات الموظفين تحتاج تحديثًا في قاعدة البيانات.<br>شغّل الملف <code dir="ltr">supabase/staff_perms.sql</code> في محرر SQL في Supabase ثم حدّث الصفحة.</div>';
     var list = permAccounts(), u = list.filter(function (x) { return x.id === ui.pmUser; })[0] || null;
@@ -279,7 +286,8 @@
         }).join('') + '</div>';
       }).join('');
     }
-    var given = list.filter(function (x) { return (x.perms || []).length; });
+    if (u) body += attGrantHtml(u);
+    var given = list.filter(function (x) { return (x.perms || []).length || x.att_view; });
     var names = {};
     permScreens().forEach(function (s) { names[s[1]] = s[2]; });
     return '<div class="card"><h2>صلاحيات الموظفين</h2>' +
@@ -287,7 +295,7 @@
       pick + body + '</div>' +
       (given.length ? '<div class="card"><h2>من مُنح صلاحيات</h2><div class="table-wrap"><table class="grid"><thead><tr><th>الموظف</th><th>الشاشات الممنوحة</th></tr></thead><tbody>' +
         given.map(function (x) {
-          return '<tr><td>' + esc(x.full_name || displayName(x.email)) + '</td><td>' + (x.perms || []).map(function (k) { return esc(names[k] || k); }).join('، ') + '</td></tr>';
+          return '<tr><td>' + esc(x.full_name || displayName(x.email)) + '</td><td>' + (x.perms || []).map(function (k) { return esc(names[k] || k); }).concat(x.att_view ? ['الحضور: اطلاع وتقارير فقط'] : []).join('، ') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' : '');
   }
 
@@ -932,7 +940,7 @@
   };
   var AUDIT_ACT = { insert: 'إضافة', update: 'تعديل', 'delete': 'حذف' };
   var AUDIT_FIELD = {
-    full_name: 'الاسم', name: 'الاسم', class_name: 'الشعبة', status: 'الحالة', national_id: 'رقم الهوية', phone: 'الجوال', whatsapp: 'الواتساب',
+    psych_counselor: 'الدعم النفسي (دور إضافي)', att_view: 'الحضور: اطلاع فقط', full_name: 'الاسم', name: 'الاسم', class_name: 'الشعبة', status: 'الحالة', national_id: 'رقم الهوية', phone: 'الجوال', whatsapp: 'الواتساب',
     details: 'بيانات التسجيل', wants_transport: 'يحتاج مواصلات', filled_by: 'مدخل البيانات', amount: 'المبلغ', paid_on: 'تاريخ السداد',
     method: 'وسيلة الدفع', method_note: 'رقم الدفع / ملاحظة', receipt_no: 'رقم الإيصال', due: 'المطلوب', issued_by: 'المسجِّل', month: 'الشهر',
     group_id: 'الباص', pickup: 'نقطة الركوب', grace_until: 'مهلة حتى', suspended_month: 'موقوف عن الركوب في', left_from: 'إيقاف الاشتراك من',

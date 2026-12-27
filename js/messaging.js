@@ -894,7 +894,7 @@
   }
 
   app.addEventListener('click', function (e) {
-    if (location.hash !== '#/attendance' || !canAttView()) return;
+    if (location.hash !== '#/attendance' || !(canAttView() || attViewOnly())) return;
     var el, a = attState();
     if (!canRecordAtt() && e.target.closest('[data-attset], [data-attall], [data-attsave]')) return;
     if ((el = e.target.closest('[data-attdetail]'))) return attDetail(el.getAttribute('data-attdetail'));
@@ -981,7 +981,7 @@
   });
 
   app.addEventListener('change', function (e) {
-    if (location.hash !== '#/attendance' || !canAttView()) return;
+    if (location.hash !== '#/attendance' || !(canAttView() || attViewOnly())) return;
     var el = e.target, a = attState();
     if (el.id === 'att-min') { a.minAbs = Number(el.value) || 1; return render(); }
     if (el.hasAttribute('data-attnote') && !canRecordAtt()) return;

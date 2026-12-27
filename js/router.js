@@ -33,6 +33,7 @@
     if (location.hash === '#/gradecfg' && isAdmin()) return renderGradeCfg();
     if (location.hash === '#/signatures') return renderSignatures();
     if (location.hash === '#/psych' && psyRole()) return renderPsych();
+    if (location.hash === '#/attendance' && attViewOnly()) return renderAttendance();
     // المرشد النفسي لا يفتح غير قسمه (وحسابه وأوراقه وتوقيعه أعلاه)
     if (isCounselor() && !ACT_AREA && !/^#\/archive/.test(location.hash)) return go('#/psych');
     if (/^#\/archive/.test(location.hash) && arcNavOk()) return renderArchive();
