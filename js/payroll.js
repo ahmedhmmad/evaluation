@@ -583,13 +583,13 @@
     var body = P.rows.map(function (x, i) {
       var ded = x.dAbsent + x.dLeave + x.dLate + x.dNotEmp + x.ded;
       tot.salary += x.salary; tot.ded += ded; tot.add += x.add; tot.net += x.net;
-      return '<tr style="height:' + 'ROWMM' + 'mm">' + c(i + 1) + '<td style="font-size:' + (x.name.length > 26 ? .74 : x.name.length > 20 ? .84 : nameEm) + 'em;line-height:1.15"><b>' + esc(x.name) + '</b></td>' + m(prMoney(x.salary)) + c(x.present) + c(x.absent) + c(x.leave) +
+      return '<tr style="height:' + 'ROWMM' + 'mm">' + c(i + 1) + '<td class="pr-name" style="font-size:' + nameEm + 'em;line-height:1.15;white-space:nowrap"><b>' + esc(x.name) + '</b></td>' + m(prMoney(x.salary)) + c(x.present) + c(x.absent) + c(x.leave) +
         m(x.lateDays ? x.lateDays + '/' + x.lateMins + 'د' : '') + m(ded ? prMoney(ded) : '') + m(x.add ? prMoney(x.add) : '') + m(prMoney(x.net), true) + '<td></td></tr>';
     });
     // كشف الرواتب وحده بترويسة الأكاديمية والمؤسسة الشريكة، وتوقيعات مدير الأكاديمية ومدير المؤسسة المانحة ومدير المؤسسة الشريكة
     var head = reportHead('كشف الرواتب', [['الشهر', monthLabel(P.month)], ['الحالة', P.approved ? 'معتمد' : 'غير معتمد'], ['عدد الموظفين', P.rows.length]], { banner: 'banner-payroll.png' }).replace(/^<img class="wm"[^>]*>/, '');
     // كل صفحة قسم قائم بذاته: الترويسة وعنوان الكشف ورأس الجدول، فتظهر كلها في كل صفحة (الترويسة الطويلة لا يكرّرها رأس الجدول وحده)
-    var colHead = '<colgroup><col style="width:3.5%"><col style="width:20%"><col style="width:10%"><col style="width:5.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:9%"><col style="width:10%"><col style="width:10%"><col style="width:11%"><col style="width:10.5%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
+    var colHead = '<colgroup><col style="width:3.5%"><col style="width:25%"><col style="width:9%"><col style="width:5.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:10%"><col style="width:10.5%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
     var totalRow = '<tr><td></td><td><b>المجموع</b></td>' + m(prMoney(tot.salary), true) + '<td colspan="4"></td>' + m(prMoney(tot.ded), true) + m(prMoney(tot.add), true) + m(prMoney(tot.net), true) + '<td></td></tr>';
     var parts = '';
     for (var pg = 0; pg < pages; pg++) {
@@ -604,6 +604,18 @@
     sheet.style.fontSize = fontPt + 'pt';
     sheet.style.width = '190mm';
     sheet.innerHTML = parts;
+    // الأسماء كلها بخط واحد في كل الصفحات: أكبر خط يتسع فيه أطول اسم في سطر واحد.
+    // والاسم الطويل جدًّا لا يُصغِّر البقية دون .74em، بل يلتف وحده بالحجم نفسه
+    var cells = Array.prototype.slice.call(sheet.querySelectorAll('td.pr-name')), minEm = .74, k = 1;
+    cells.forEach(function (td) {
+      var cs = getComputedStyle(td), room = td.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), w = td.firstChild.getBoundingClientRect().width;
+      if (w) k = Math.min(k, room * .98 / w);
+    });
+    var em = Math.max(minEm, Math.floor(nameEm * k * 100) / 100);
+    cells.forEach(function (td) {
+      td.style.fontSize = em + 'em';
+      if (nameEm * k < minEm) td.style.whiteSpace = 'normal';
+    });
   }
   function prSlipHtml(x, P, withHead) {
     var tr = function (a, b, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + a + '</th><td>' + b + '</td></tr>'; };
