@@ -353,7 +353,7 @@
   function renderMessages() {
     var w = waUi();
     if (S.waTpl == null) { app.innerHTML = '<div class="card empty">جارٍ التحميل…</div>'; loadWaTemplates().then(render); return; }
-    var tabs = [['send', 'إرسال رسالة'], ['bulk', 'رسائل متنوعة (ملف أرقام)'], ['archive', 'الأرشيف والتقرير'], ['templates', 'القوالب']];
+    var tabs = [['send', 'إرسال رسالة']].concat(isAdmin() ? [['staff', 'رسائل العاملين']] : [], [['bulk', 'رسائل متنوعة (ملف أرقام)'], ['archive', 'الأرشيف والتقرير'], ['templates', 'القوالب']]);
     var head = '<div class="page-head"><div><h1>رسائل واتساب</h1><p>رسائل لأولياء الأمور من رقم الأكاديمية عبر SendWhats: ترحيب، وتنويهات، ودعوات، ورسائل الغياب. وكل ما يُرسل محفوظ في الأرشيف بحالته.</p></div></div>' +
       '<div class="tabbar"><nav class="tabs" aria-label="أقسام الرسائل">' + tabs.map(function (t) { return '<button type="button"' + (w.tab === t[0] ? ' class="on" aria-current="true"' : '') + ' data-watab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</nav></div>';
     if (S.waMissing) {
@@ -364,6 +364,7 @@
     if (w.tab === 'archive') { if (S.waMsgs == null) { app.innerHTML = head + '<div class="card empty">جارٍ التحميل…</div>'; loadWaArchive().then(function () { if (!w.autoRefreshed) { w.autoRefreshed = true; waRefresh(true); } }); return; } app.innerHTML = head + waArchiveHtml(); return; }
     if (w.tab === 'templates') { app.innerHTML = head + waTemplatesHtml(); return; }
     if (w.tab === 'bulk') { app.innerHTML = head + wbHtml(); return; }
+    if (w.tab === 'staff' && isAdmin()) { app.innerHTML = head + wsHtml(); return; }
     app.innerHTML = head + waSendHtml();
   }
 
@@ -530,6 +531,139 @@
       var t2 = document.getElementById('wb-text'); t2.focus(); t2.setSelectionRange(p + v.length, p + v.length);
     } else if (e.target.closest('[data-wbsend]')) wbSend();
   });
+  /* ----- رسائل العاملين (المدير العام): كلهم أو من يُختار منهم -----
+     من هم على رأس عملهم اليوم، إلى واتساب العامل ثم جواله. الإرسال بمسار «رسائل متنوعة» (action: "bulk") في send-whatsapp */
+  var WS_VARS = [['{الاسم}', 'اسم العامل'], ['{الاسم_الأول}', 'الاسم الأول'], ['{الوظيفة}', 'المسمى الوظيفي، أو الفئة إن لم يُسجَّل'], ['{التاريخ}', 'تاريخ اليوم'], ['{الأكاديمية}', 'اسم الأكاديمية']];
+  function wsUi() { var w = waUi(); return w.staff || (w.staff = { tpl: '', title: '', text: '', sel: {}, q: '', cat: '', batch: null, busy: false }); }
+  function wsPhone(t) { return wbNorm(t.whatsapp) || wbNorm(t.phone); }
+  function wsJob(t) { return String(t.job_title || '').trim() || staffCat(t); }
+  function wsShown() {
+    var s = wsUi(), q = norm(s.q), d = latinDigits(s.q).replace(/\D/g, '');
+    return saStaff(s.cat, todayISO()).filter(function (t) {
+      return !q || norm(t.name + ' ' + (t.job_title || '')).indexOf(q) > -1 || (d.length >= 3 && latinDigits((t.whatsapp || '') + ' ' + (t.phone || '')).indexOf(d) > -1);
+    });
+  }
+  // المختارون ممن لهم رقم صالح، والرقم المشترك مرة واحدة
+  function wsTargets() {
+    var s = wsUi(), seen = {};
+    return saStaff('', todayISO()).filter(function (t) {
+      var p = s.sel[t.id] && wsPhone(t);
+      if (!p || seen[p]) return false;
+      return (seen[p] = true);
+    });
+  }
+  // متغيرات لا تخص العاملين (من قالب لأولياء الأمور مثلًا): لا تُستبدل، فيُمنع الإرسال
+  function wsBadVars(text) {
+    return (text.match(/\{[^{}\s]+\}/g) || []).filter(function (v, i, a) { return a.indexOf(v) === i && !WS_VARS.some(function (x) { return x[0] === v; }); });
+  }
+  function wsJobText(text, t) { return text.split('{الوظيفة}').join(wsJob(t)); }
+
+  function wsHtml() {
+    var s = wsUi(), list = wsShown(), can = list.filter(wsPhone), n = wsTargets().length, badVars = wsBadVars(s.text);
+    var nSel = saStaff('', todayISO()).filter(function (t) { return s.sel[t.id] && wsPhone(t); }).length;
+    var allOn = can.length && can.every(function (t) { return s.sel[t.id]; });
+    var first = wsTargets()[0] || list[0];
+    var opt = function (v, label, cur) { return '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>'; };
+    var compose = '<div class="card"><h2 style="margin-top:0">الرسالة</h2>' +
+      '<div class="toolbar" style="align-items:center"><label class="field" for="ws-tpl" style="margin:0">القالب</label><select id="ws-tpl" style="width:auto">' + opt('', '— رسالة حرة —', s.tpl) +
+        (S.waTpl || []).filter(function (t) { return ['absence', 'repeat', 'leave'].indexOf(t.key) < 0; }).map(function (t) { return opt(t.key, t.title, s.tpl); }).join('') + '</select></div>' +
+      '<label class="field" for="ws-title">عنوان الرسالة في الأرشيف</label><input id="ws-title" value="' + esc(s.title) + '" placeholder="مثلًا: اجتماع العاملين">' +
+      '<label class="field" for="ws-text">نص الرسالة</label><textarea id="ws-text" rows="7" style="width:100%">' + esc(s.text) + '</textarea>' +
+      '<div class="toolbar" style="margin:6px 0">' + WS_VARS.map(function (v) { return '<button type="button" class="btn" data-wsvar="' + esc(v[0]) + '" title="' + esc(v[1]) + '">' + esc(v[0]) + '</button>'; }).join('') + '</div>' +
+      (badVars.length ? '<p class="formhint">متغيرات لا تخص العاملين، احذفها من النص قبل الإرسال: ' + esc(badVars.join('، ')) + '</p>' : '') +
+      '<div class="hint" style="white-space:pre-wrap;background:var(--ivory,#faf7f0);border:1px solid var(--line,#e5e7eb);border-radius:8px;padding:10px;margin:0"><b>معاينة' + (first ? ' (' + esc(first.name) + ')' : '') + ':</b>\n' +
+        esc((first ? wbFill(wsJobText(s.text, first), first) : s.text) || '—') + '</div></div>';
+    var filters = '<div class="toolbar" style="align-items:center">' +
+      '<input type="search" id="ws-q" placeholder="اسم العامل أو وظيفته أو رقمه" aria-label="بحث" value="' + esc(s.q) + '" style="max-width:260px">' +
+      '<select id="ws-cat" aria-label="الفئة" style="width:auto">' + opt('', 'كل الفئات', s.cat) + STAFF_CATS.map(function (c) { return opt(c, c, s.cat); }).join('') + '</select>' +
+      '<button type="button" class="btn" data-wsall' + (can.length ? '' : ' disabled') + '>' + (allOn ? 'إلغاء تحديد المعروضين' : 'تحديد المعروضين (' + can.length + ')') + '</button>' +
+      (nSel ? '<button type="button" class="btn" data-wsclear>مسح الاختيار</button>' : '') + '</div>';
+    var rows = list.map(function (t) {
+      var p = wsPhone(t), raw = t.whatsapp || t.phone;
+      return '<tr><td><input type="checkbox" data-wssel="' + t.id + '"' + (p && s.sel[t.id] ? ' checked' : '') + (p ? '' : ' disabled') + ' aria-label="اختيار ' + esc(t.name) + '"></td><td><b>' + esc(t.name) + '</b></td><td>' + esc(staffCat(t)) + '</td>' +
+        '<td>' + esc(t.job_title || '—') + '</td><td dir="ltr" style="text-align:right">' + (p ? '+' + p : (raw ? esc(raw) + ' ' : '') + '<span class="badge unpaid" dir="rtl">' + (raw ? 'رقم غير صالح' : 'بلا رقم') + '</span>') + '</td></tr>';
+    }).join('');
+    return compose + '<div class="card"><h2 style="margin-top:0">المستلمون</h2>' + filters +
+      (rows ? '<div class="table-wrap" id="ws-list" style="max-height:60vh;overflow:auto"><table class="grid"><thead><tr><th></th><th>العامل</th><th>الفئة</th><th>المسمى الوظيفي</th><th>واتساب / جوال</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : '<div class="empty">لا عاملين يطابقون الاختيار.</div>') + '</div>' +
+      '<div class="card" style="position:sticky;bottom:0;z-index:2"><div class="toolbar" style="align-items:center;margin:0"><b>المختارون: ' + nSel + '</b>' +
+      (nSel > n ? '<span class="badge part">' + (nSel - n) + ' برقم مشترك (رسالة واحدة للرقم)</span>' : '') +
+      '<button type="button" class="btn primary" data-wssend' + (n && s.text.trim() && !badVars.length && !s.busy ? '' : ' disabled') + '>' + (s.busy ? 'جارٍ الإرسال…' : 'إرسال (' + n + ' رسالة)') + '</button></div></div>';
+  }
+  // إعادة الرسم مع بقاء موضع التمرير في القائمة، والمؤشر في الحقل
+  function wsRender() {
+    var box = document.getElementById('ws-list'), top = box ? box.scrollTop : 0, a = document.activeElement;
+    var id = a && /^ws-(text|title|q)$/.test(a.id) ? a.id : '', from = id && a.selectionStart, to = id && a.selectionEnd;
+    render();
+    box = document.getElementById('ws-list');
+    if (box) box.scrollTop = top;
+    var b = id && document.getElementById(id);
+    if (b) { b.focus(); b.setSelectionRange(from, to); }
+  }
+
+  async function wsSend() {
+    var s = wsUi(), list = wsTargets(), text = s.text, title = s.title.trim() || 'رسالة للعاملين';
+    if (!list.length || !text.trim() || s.busy || wsBadVars(text).length) return;
+    if (!confirm('إرسال الرسالة إلى ' + list.length + ' من العاملين؟\nلا يمكن التراجع بعد الإرسال.')) return;
+    if (!s.batch) s.batch = waBatchId();
+    // الدالة لا تعرف {الوظيفة}: عند استعماله دفعة لكل وظيفة بنصها، بمعرّف ثابت عند إعادة المحاولة
+    var by = {}, byJob = text.indexOf('{الوظيفة}') > -1;
+    list.forEach(function (t) { var k = byJob ? wsJob(t) : ''; (by[k] = by[k] || []).push(t); });
+    var jobs = Object.keys(by).sort(), queued = 0, already = 0, skipped = 0, err = '';
+    s.busy = true; wsRender();
+    for (var i = 0; i < jobs.length && !err; i++) {
+      var g = by[jobs[i]];
+      var r = await sb.functions.invoke('send-whatsapp', { body: { action: 'bulk', batch_id: s.batch + (byJob ? '-' + (i + 1) : ''), title: title, text: byJob ? wsJobText(text, g[0]) : text,
+        recipients: g.map(function (t) { return { phone: wsPhone(t), name: t.name }; }), school: schoolName() } });
+      var d = r.data || {};
+      if (r.error) err = await absenceSendError(r.error);
+      else if (d.error) err = d.error;
+      else { queued += d.queued || 0; already += d.alreadySent || 0; skipped += (d.noPhone || []).length + (d.rejected || 0); }
+    }
+    s.busy = false; S.waMsgs = null;
+    if (err) {
+      if (location.hash === '#/messages') wsRender();
+      return toast('تعذّر الإرسال: ' + err + (queued ? ' (أُضيفت ' + queued + ' رسالة قبل التوقف)' : '') + ' — يمكنك الضغط مرة أخرى، ولن تتكرر الرسائل التي أُضيفت', true);
+    }
+    s.batch = null; s.sel = {}; s.text = ''; s.title = ''; s.tpl = '';
+    if (location.hash === '#/messages') wsRender();
+    toast('أُضيف ' + queued + ' رسالة إلى قائمة الإرسال' + (already ? '، و' + already + ' سبق إرسالها' : '') + (skipped ? '، و' + skipped + ' رُفضت' : '') + '. تابعها في «الأرشيف والتقرير».', skipped > 0);
+  }
+  function wsOn() { return location.hash === '#/messages' && isAdmin() && waUi().tab === 'staff'; }
+  document.addEventListener('click', function (e) {
+    if (!wsOn()) return;
+    var s = wsUi(), el;
+    if ((el = e.target.closest('[data-wsvar]'))) {
+      var ta = document.getElementById('ws-text'), v = el.getAttribute('data-wsvar'), p = ta.selectionStart;
+      s.text = ta.value.slice(0, p) + v + ta.value.slice(ta.selectionEnd); s.batch = null;
+      wsRender();
+      ta = document.getElementById('ws-text'); ta.focus(); ta.setSelectionRange(p + v.length, p + v.length);
+    } else if (e.target.closest('[data-wsall]')) {
+      var can = wsShown().filter(wsPhone), on = !can.every(function (t) { return s.sel[t.id]; });
+      can.forEach(function (t) { if (on) s.sel[t.id] = 1; else delete s.sel[t.id]; });
+      s.batch = null; wsRender();
+    } else if (e.target.closest('[data-wsclear]')) { s.sel = {}; s.batch = null; wsRender(); }
+    else if (e.target.closest('[data-wssend]')) wsSend();
+  });
+  document.addEventListener('change', function (e) {
+    if (!wsOn()) return;
+    var s = wsUi(), id = e.target.getAttribute('data-wssel');
+    if (id) { if (e.target.checked) s.sel[id] = 1; else delete s.sel[id]; s.batch = null; wsRender(); }
+    else if (e.target.id === 'ws-cat') { s.cat = e.target.value; wsRender(); }
+    else if (e.target.id === 'ws-tpl') { s.tpl = e.target.value; var t = waTpl(s.tpl); if (t) { s.text = t.body; s.title = t.title; } s.batch = null; wsRender(); }
+  });
+  document.addEventListener('input', function (e) {
+    if (!wsOn()) return;
+    var s = wsUi(), id = e.target.id;
+    if (id === 'ws-q') { s.q = e.target.value; wsRender(); }
+    else if (id === 'ws-title') s.title = e.target.value;
+    else if (id === 'ws-text') {
+      s.text = e.target.value; s.batch = null;
+      clearTimeout(wsUi.t);
+      wsUi.t = setTimeout(function () { if (wsOn()) wsRender(); }, 400);
+    }
+  });
+
   function waKindLabel(k) { var t = waTpl(k); return t ? t.title : k === 'custom' ? 'رسالة حرة' : k === 'bulk' ? 'رسائل متنوعة' : k; }
   function waTime(ts) { var t = new Date(ts); return isNaN(t) ? '' : dmy(t.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' })) + ' ' + t.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }); }
 
