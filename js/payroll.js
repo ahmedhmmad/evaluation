@@ -580,17 +580,23 @@
       var t = String(v || ''), sz = t.length >= 11 ? .66 : t.length >= 10 ? .72 : .8;
       return '<td class="c" style="white-space:nowrap;overflow:hidden;font-size:' + sz + 'em">' + (b && t ? '<b>' + t + '</b>' : t) + '</td>';
     };
-    // الأسماء كلها بخط واحد كبير، والاسم الذي لا يتسع في سطر يلتف بالحجم نفسه داخل ارتفاع الصف (10 مم)، فلا يتغير عدد الصفوف في الصفحة
+    // المبالغ في الكشف المطبوع بالجنيه الصحيح: الصافي يُقرَّب، ثم تُضبط الخصومات (أو الإضافات إن لم يكن خصم) ليبقى
+    // الراتب − الخصومات + الإضافات = الصافي في كل صف، والمجموع مجموع الأرقام المطبوعة. المحفوظ والسليب وExcel لا تتغير
+    var whole = function (x) {
+      var ded = x.dAbsent + x.dLeave + x.dLate + x.dNotEmp + x.ded, r = { salary: Math.round(x.salary), ded: Math.round(ded), add: Math.round(x.add), net: Math.round(x.net) };
+      if (x.net > 0) { if (ded) r.ded = r.salary + r.add - r.net; else r.add = r.net - r.salary; }
+      return r;
+    };
     var body = P.rows.map(function (x, i) {
-      var ded = x.dAbsent + x.dLeave + x.dLate + x.dNotEmp + x.ded;
-      tot.salary += x.salary; tot.ded += ded; tot.add += x.add; tot.net += x.net;
-      return '<tr style="height:' + 'ROWMM' + 'mm">' + c(i + 1) + '<td class="pr-name" style="font-size:1em;line-height:1.1;padding-block:0;text-wrap:balance"><b>' + esc(x.name).replace(/(^|\s)(عبد|أبو|ابو)\s+/g, '$1$2&nbsp;') + '</b></td>' + m(prMoney(x.salary)) + c(x.present) + c(x.absent) + c(x.leave) +
-        m(x.lateDays ? x.lateDays + '/' + x.lateMins + 'د' : '') + m(ded ? prMoney(ded) : '') + m(x.add ? prMoney(x.add) : '') + m(prMoney(x.net), true) + '<td></td></tr>';
+      var w = whole(x);
+      tot.salary += w.salary; tot.ded += w.ded; tot.add += w.add; tot.net += w.net;
+      return '<tr style="height:' + 'ROWMM' + 'mm">' + c(i + 1) + '<td class="pr-name" style="font-size:1em;line-height:1.15;white-space:nowrap"><b>' + esc(x.name) + '</b></td>' + m(prMoney(w.salary)) + c(x.present) + c(x.absent) + c(x.leave) +
+        m(x.lateDays ? x.lateDays + '/' + x.lateMins + 'د' : '') + m(w.ded ? prMoney(w.ded) : '') + m(w.add ? prMoney(w.add) : '') + m(prMoney(w.net), true) + '<td></td></tr>';
     });
     // كشف الرواتب وحده بترويسة الأكاديمية والمؤسسة الشريكة، وتوقيعات مدير الأكاديمية ومدير المؤسسة المانحة ومدير المؤسسة الشريكة
     var head = reportHead('كشف الرواتب', [['الشهر', monthLabel(P.month)], ['الحالة', P.approved ? 'معتمد' : 'غير معتمد'], ['عدد الموظفين', P.rows.length]], { banner: 'banner-payroll.png' }).replace(/^<img class="wm"[^>]*>/, '');
     // كل صفحة قسم قائم بذاته: الترويسة وعنوان الكشف ورأس الجدول، فتظهر كلها في كل صفحة (الترويسة الطويلة لا يكرّرها رأس الجدول وحده)
-    var colHead = '<colgroup><col style="width:3.5%"><col style="width:23%"><col style="width:10%"><col style="width:5.5%"><col style="width:5%"><col style="width:5.5%"><col style="width:8%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:10.5%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
+    var colHead = '<colgroup><col style="width:3.5%"><col class="pr-cn" style="width:28%"><col style="width:8%"><col style="width:5%"><col style="width:5%"><col style="width:5%"><col style="width:7%"><col style="width:7.5%"><col style="width:7.5%"><col style="width:8.5%"><col class="pr-cs" style="width:15%"></colgroup><thead><tr><th>م</th><th>الموظف</th><th>الراتب</th><th>حضور</th><th>غياب</th><th>إجازة</th><th>تأخير يوم/دقيقة</th><th>خصومات</th><th>إضافات</th><th>الصافي</th><th>التوقيع</th></tr></thead>';
     var totalRow = '<tr><td></td><td><b>المجموع</b></td>' + m(prMoney(tot.salary), true) + '<td colspan="4"></td>' + m(prMoney(tot.ded), true) + m(prMoney(tot.add), true) + m(prMoney(tot.net), true) + '<td></td></tr>';
     var parts = '';
     for (var pg = 0; pg < pages; pg++) {
@@ -605,6 +611,15 @@
     sheet.style.fontSize = fontPt + 'pt';
     sheet.style.width = '190mm';
     sheet.innerHTML = parts;
+    // كل اسم في سطر واحد بخط واحد: عمود الاسم بعرض أطول اسم (حتى 31%) وما بقي لخانة التوقيع (43% للعمودين معًا)؛
+    // فإن زاد أطول اسم على ذلك صغُر خط الأسماء كلها بالتساوي حتى .85em، وما زاد عليه (اسم شاذ الطول) يصغر وحده
+    var cells = Array.prototype.slice.call(sheet.querySelectorAll('td.pr-name')), table = sheet.querySelector('table.rz');
+    var full = table.offsetWidth, pad = 14, widths = cells.map(function (td) { return td.firstChild.getBoundingClientRect().width; }), longest = Math.max.apply(null, widths.concat(0));
+    if (!full || !longest) return;
+    var pct = Math.min(31, Math.max(20, Math.ceil((longest + pad) / full * 1000) / 10)), fit = function (w) { return Math.min(1, Math.floor((full * pct / 100 - pad) / w * 100) / 100); }, em = Math.max(.85, fit(longest));
+    sheet.querySelectorAll('col.pr-cn').forEach(function (el) { el.style.width = pct + '%'; });
+    sheet.querySelectorAll('col.pr-cs').forEach(function (el) { el.style.width = (43 - pct) + '%'; });
+    cells.forEach(function (td, i) { td.style.fontSize = Math.min(em, fit(widths[i])) + 'em'; });
   }
   function prSlipHtml(x, P, withHead) {
     var tr = function (a, b, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><th>' + a + '</th><td>' + b + '</td></tr>'; };
